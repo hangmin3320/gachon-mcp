@@ -72,8 +72,24 @@
 
 ## 5. 과제(assign) 구조
 
-- 표준 Moodle 표(`.submissionstatustable`)가 아니라 UBION UI다: `.lxp-box > .lxp-info-box > .lxp-info > .lxp-info-items`. 각 항목은 `<div>라벨</div><div>값</div>` 쌍이다.
-- 항목: 시도 수, **제출 여부**(`csms-chips-status-dot-complete` 등 상태 칩), 채점 상황, **종료 일시**, 마감까지 남은 기한, 최종 수정 일시, 첨부파일, 제출물 설명, 댓글
+- 상태 영역은 UBION UI다: `.lxp-box > .lxp-info-box > .lxp-info > .lxp-info-items`. 각 항목은 `<div>라벨</div><div>값</div>` 쌍이다. 바깥에 표준 Moodle 클래스 `div.submissionstatustable`이 함께 붙어 있다.
+- 과제 6건을 상태별로 비교했다(한국어 강좌 3건, 영어 강좌 3건).
+
+| 항목 (ko / en) | 값 예 | 언어와 무관한 단서 |
+|---|---|---|
+| 시도 수 / Attempt number | `시도 1 (20 시도가 허용됩니다.)` | — |
+| 제출 여부 / Submission status | `제출 완료`, `Submitted for grading`, `No attempt` | 제출: `csms-chips-status-dot-complete`, 미제출: `csms-chips-status-dot` |
+| 채점 상황 / Grading status | `채점됨`, `채점되지 않음`, `Graded` | 채점됨: 셀 클래스 `submissiongraded` |
+| 종료 일시 / Due date | `2026-12-08 22:00` | 형식 `YYYY-MM-DD HH:MM` |
+| 마감까지 남은 기한 / Time remaining | `4 시간 26 분`, `과제 제출이 1 일 빨랐습니다.`, `Assignment is overdue by: 17 days 19 hours` | 조기 제출: `earlysubmission`, 마감 경과: `overdue` (셀 클래스) |
+| 최종 수정 일시 / Last modified | `2026-12-03 08:35`, `-` | — |
+| 첨부파일 / File submissions | 파일명과 크기 | — |
+| 직접 작성 | 온라인 텍스트 제출 본문 | — |
+| 그룹 / Group | `Team1` | 팀 과제에만 나온다 |
+| 채점 일시, 채점자, 피드백 / Graded on, Graded by, Feedback comments | 루브릭 점수와 코멘트 | 채점 후에만 나온다 |
+
+- **파싱 전략:** 제출 여부, 채점 여부, 조기 제출, 마감 경과는 클래스로 판정한다. 마감 일시는 값의 날짜 형식으로 읽는다. 라벨은 위 표의 한·영 사전으로 보조한다. 지각 제출의 클래스(Moodle 표준은 `latesubmission`)는 해당 사례를 아직 만나지 못했다.
+- **채점자용 화면이 섞일 수 있다.** 한 과제(`기말 고사 점수 개별 공지`)는 학생 상태 대신 `대상자 수`, `과제 제출한 대상자 수`, `채점이 필요한 제출물`과 "과제 제출 내역 다운로드" 버튼을 보여 줬다. 사용자가 그 강좌에서 조교 등 채점 권한을 가졌거나, 과제가 특수하게 설정된 경우로 보인다. MCP는 이 화면을 만나면 요약 수치만 쓰고, **다른 학생의 제출물 목록과 다운로드 기능에는 접근하지 않는다.**
 - 과제 설명은 `#intro`에 있다. 설명 본문에 마감일이 따로 적혀 있는 경우도 있다.
 - 제출물 파일명에 학번과 이름이 들어가는 경우가 많다. **픽스처를 만들 때 반드시 익명화해야 한다.**
 

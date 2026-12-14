@@ -195,3 +195,23 @@ def test_grades_korean_headers_without_column_classes() -> None:
 def test_grades_missing_table() -> None:
     with pytest.raises(ParseError):
         parse_grades("<html><body><p>없음</p></body></html>")
+
+
+def test_grades_refuses_grader_view() -> None:
+    table = '<table class="user-grade"><tbody><tr><th>HW</th><td>1</td></tr></tbody></table>'
+    with pytest.raises(ParseError) as exc:
+        parse_grades(f"<html><body>{table}{table}</body></html>")
+    assert "다른 학생" in exc.value.user_message
+    selector = '<select name="userid"><option value="1">A</option></select>'
+    with pytest.raises(ParseError):
+        parse_grades(f"<html><body>{selector}{table}</body></html>")
+
+
+def test_progress_refuses_multiple_users() -> None:
+    table = (
+        '<table class="user_progress"><thead><tr><th>Week</th><th>Resources</th></tr></thead>'
+        '<tbody><tr><td><div class="sectiontitle">1</div></td><td>x</td></tr></tbody></table>'
+    )
+    with pytest.raises(ParseError) as exc:
+        parse_progress(f"<html><body>{table}{table}</body></html>")
+    assert "다른 학생" in exc.value.user_message

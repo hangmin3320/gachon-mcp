@@ -24,6 +24,11 @@ from selectolax.lexbor import LexborHTMLParser, LexborNode
 from gachon_mcp.errors import ParseError
 from gachon_mcp.parsers._base import match_label, parse, text
 
+_GRADER_VIEW_MESSAGE = (
+    "다른 학생의 정보가 함께 보이는 화면(조교·교수 권한)이라 읽지 않습니다. "
+    "본인 학생 화면에서만 지원합니다."
+)
+
 # ── 모델 ──────────────────────────────────────────────────
 
 
@@ -178,9 +183,13 @@ def parse_progress(html: str) -> Progress:
     바로 앞 주차에 속한 것으로 본다.
     """
     tree = parse(html)
-    table = tree.css_first("table.user_progress")
-    if table is None:
+    tables = tree.css("table.user_progress")
+    if not tables:
         raise ParseError()
+    if len(tables) > 1:
+        # 여러 사용자의 진도가 함께 나오는 화면. 본인 것인지 구조로 가릴 수 없어 읽지 않는다.
+        raise ParseError(_GRADER_VIEW_MESSAGE)
+    table = tables[0]
     columns = _progress_columns(table)
 
     rows: list[ProgressRow] = []
@@ -309,9 +318,13 @@ def _item_name(cell: LexborNode) -> str:
 def parse_grades(html: str) -> Grades:
     """`/grade/report/user/index.php` → 본인 성적 항목 목록."""
     tree = parse(html)
-    table = tree.css_first("table.user-grade")
-    if table is None:
+    tables = tree.css("table.user-grade")
+    if not tables:
         raise ParseError()
+    if len(tables) > 1 or tree.css_first("select[name=userid]") is not None:
+        # 채점자 권한의 사용자 선택 화면(다른 학생 성적). 읽지 않는다(AGENTS.md §3-5).
+        raise ParseError(_GRADER_VIEW_MESSAGE)
+    table = tables[0]
     header_keys = _header_keys(table)
     # 헤더의 평가 항목 열은 colspan=2(들여쓰기 칸 + 이름)라서 본문 열 순서와 어긋난다.
     value_keys = [k for k in header_keys if k not in (None, "itemname")]

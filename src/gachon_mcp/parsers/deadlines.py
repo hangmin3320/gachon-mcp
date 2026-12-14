@@ -541,3 +541,37 @@ def parse_vod_index(html: str) -> list[VodItem]:
         description = text(last) if last.css_first("a") is None else ""
         out.append(VodItem(week=week, name=text(link), cmid=_cmid(link), description=description))
     return out
+
+
+# ── 도구 반환 모델 ───────────────────────────────────────────
+
+
+class DeadlineList(BaseModel):
+    deadlines: list[Deadline]
+    notes: list[str] = []
+
+
+TodoStatus = Literal["not_submitted", "unchecked_kind", "unchecked_limit", "unchecked_error"]
+
+
+class TodoItem(BaseModel):
+    """남은 할 일 한 건. `status`가 unchecked_*이면 제출 여부를 확인하지 못한 것이다."""
+
+    title: str
+    course: str | None = None
+    due: datetime
+    date_only: bool = False
+    kind: Kind
+    cmid: int | None = None
+    url: str | None = None
+    status: TodoStatus
+    note: str | None = None
+    time_remaining_text: str | None = None
+
+
+class TodoList(BaseModel):
+    items: list[TodoItem]
+    checked: int
+    skipped_submitted: int = 0
+    skipped_grader: int = 0
+    notes: list[str] = []

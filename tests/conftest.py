@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import NoReturn
 
 import keyring
 import pytest
@@ -38,6 +39,20 @@ class MemoryKeyring(KeyringBackend):
             del self.store[(service, username)]
         except KeyError:
             raise PasswordDeleteError(username) from None
+
+
+@pytest.fixture(autouse=True)
+def no_real_browser(monkeypatch: pytest.MonkeyPatch) -> None:
+    """테스트가 실제 브라우저를 띄우거나 실사이트에 접속하지 않게 막는다.
+
+    브라우저 동작이 필요한 테스트는 `browser_login.interactive_login` 등을 직접 monkeypatch한다.
+    """
+    import playwright.async_api
+
+    def _blocked(*args: object, **kwargs: object) -> NoReturn:
+        raise RuntimeError("테스트에서 실제 브라우저(Playwright)를 띄우지 않습니다.")
+
+    monkeypatch.setattr(playwright.async_api, "async_playwright", _blocked)
 
 
 @pytest.fixture(autouse=True)

@@ -125,10 +125,28 @@ def test_cli_logout_clears(capsys: pytest.CaptureFixture[str]) -> None:
     assert store.load_session() is None
 
 
-@pytest.mark.parametrize("argv", [["login"], ["cache", "clear"]])
+@pytest.mark.parametrize("argv", [["cache", "clear"]])
 def test_cli_not_implemented(argv: list[str], capsys: pytest.CaptureFixture[str]) -> None:
     assert cli.main(argv) == cli.NOT_IMPLEMENTED_EXIT
     assert "아직 구현되지 않았습니다" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(("ok", "code"), [(True, 0), (False, 1)])
+def test_cli_login_reports_result(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], ok: bool, code: int
+) -> None:
+    """실제 브라우저를 띄우지 않도록 interactive_login을 가짜로 바꾼다."""
+    from gachon_mcp.auth import browser_login
+    from gachon_mcp.auth.browser_login import LoginResult
+
+    async def fake_login(timeout_s: float = 300) -> LoginResult:
+        return LoginResult(ok=ok, ical_saved=False, message="결과 메시지")
+
+    monkeypatch.setattr(browser_login, "interactive_login", fake_login)
+    assert cli.main(["login"]) == code
+    out = capsys.readouterr()
+    assert "결과 메시지" in (out.out if ok else out.err)
+    assert "결과 메시지" not in (out.err if ok else out.out)
 
 
 def test_cli_default_serves(monkeypatch: pytest.MonkeyPatch) -> None:

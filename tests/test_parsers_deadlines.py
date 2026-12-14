@@ -8,6 +8,7 @@ import pytest
 from gachon_mcp.config import TZ
 from gachon_mcp.parsers.deadlines import (
     merge_deadlines,
+    norm_title,
     parse_assignment,
     parse_ical,
     parse_quiz_index,
@@ -226,3 +227,21 @@ def test_parse_vod_index(load_fixture: Load) -> None:
     assert items[0].name.startswith("02basics-CA26_logic_gate")
     assert items[0].description == "4-input mux부터 강의동영상입니다."
     assert items[1].description == ""
+
+
+def test_merge_falls_back_to_title_when_cmid_differs(load_fixture: Load) -> None:
+    # 설명문이 다른 활동을 링크해 iCal 쪽 cmid가 틀려도 제목+마감으로 합친다.
+    ics = (
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:1@x\r\n"
+        "SUMMARY:[제출함] 최종 레포트 \r\n"
+        "DESCRIPTION:참고: https://cyber.gachon.ac.kr/mod/assign/view.php?id=999\r\n"
+        "DTSTART;VALUE=DATE:20261214\r\nDTEND;VALUE=DATE:20261215\r\n"
+        "END:VEVENT\r\nEND:VCALENDAR\r\n"
+    )
+    (item,) = parse_ical(ics)
+    assert item.cmid == 999
+    upcoming = parse_upcoming(load_fixture("deadlines/calendar_upcoming.html"))
+    merged = merge_deadlines([item], upcoming)
+    assert len(merged) == len(upcoming)
+    report = [m for m in merged if norm_title(m.title) == "[제출함] 최종 레포트"]
+    assert len(report) == 1 and report[0].cmid == 1214631

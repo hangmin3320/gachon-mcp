@@ -267,8 +267,8 @@ def parse_upcoming(html: str) -> list[Deadline]:
 
 
 def _same_event(ical: Deadline, up: Deadline) -> bool:
-    if ical.cmid is not None and up.cmid is not None:
-        return ical.cmid == up.cmid and (ical.kind == up.kind or ical.kind == "unknown")
+    if ical.cmid is not None and ical.cmid == up.cmid:
+        return True
     if norm_title(ical.title) != norm_title(up.title):
         return False
     if ical.date_only:

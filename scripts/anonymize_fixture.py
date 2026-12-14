@@ -9,10 +9,12 @@
 출력은 `tests/fixtures/<같은 상대 경로>.html` 또는 `.ics`이다.
 
 치환 규칙:
-1. `.private/anonymize.json`의 `literals`에 적힌 실제 값(본인 이름, 학번, user id 등)을 대응값으로 바꾼다.
+1. `.private/anonymize.json`의 `literals`에 적힌 실제 값(본인 이름, 학번, user id 등)을
+   대응값으로 바꾼다.
    이 파일은 커밋하지 않는다. 그래서 이 스크립트에는 실제 값이 들어 있지 않다.
 2. 캡처에서 모은 사람 이름(교수, 작성자, 채점자)을 `인물A`, `인물B` …로 바꾼다.
-   대응표는 `.private/anonymize_names.json`에 저장해서 파일이 달라도 같은 이름은 같은 가명이 되게 한다.
+   대응표는 `.private/anonymize_names.json`에 저장해서
+   파일이 달라도 같은 이름은 같은 가명이 되게 한다.
 3. 강좌 학수번호와 분반(`12345_001`)을 가짜 번호로 바꾼다. 대응표는 같은 파일에 저장한다.
 4. 정규식으로 이메일, 전화번호, IPv4, sesskey, authtoken, userid, 사용자 프로필 id를 바꾼다.
 
@@ -58,7 +60,9 @@ def load_json(path: Path, default: dict) -> dict:
 
 def pseudonym(index: int) -> str:
     letters = string.ascii_uppercase
-    return "인물" + (letters[index] if index < 26 else letters[index // 26 - 1] + letters[index % 26])
+    return "인물" + (
+        letters[index] if index < 26 else letters[index // 26 - 1] + letters[index % 26]
+    )
 
 
 def anonymize(text: str, literals: dict[str, str], registry: dict) -> str:

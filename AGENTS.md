@@ -3,12 +3,30 @@
 이 파일은 이 저장소에서 일하는 모든 에이전트(Claude, Codex 등)와 사람 기여자를 위한 프로젝트 관리 컨텍스트다.
 작업을 이어받으면 이 파일을 먼저 읽고, 규칙이 바뀌면 이 파일을 같은 변경에서 함께 갱신한다.
 
+## 0. 작업 시작 전 체크리스트 (매번, 파일을 고치기 전에)
+
+사용자가 따로 말하지 않아도 아래 순서를 지킨다. 오타 한 글자를 고칠 때도 마찬가지다.
+
+1. **훅이 켜져 있는지 확인한다:** `git config core.hooksPath`가 `.githooks`가 아니면 `scripts/setup.sh`를 실행한다.
+2. **지금 브랜치를 확인한다:** `git branch --show-current`
+3. **`main`이나 `develop`이면 파일을 고치기 전에 feature 브랜치로 옮긴다:**
+   ```sh
+   git switch develop && git pull --ff-only   # remote가 있으면 최신화
+   git switch -c feature/<주제>               # 예: feature/board-parser, feature/docs-adr
+   ```
+4. **이미 feature 브랜치에 있는데 작업 주제가 다르면** `develop`에서 새 feature 브랜치를 만든다. 한 브랜치에 여러 주제를 섞지 않는다.
+5. **병합(`develop`/`main`), 푸시, 브랜치 삭제, 릴리스는** 사용자가 요청했을 때만 한다.
+
+`.githooks/pre-commit`이 `main`/`develop` 직접 커밋, git flow 형식이 아닌 브랜치 이름, 민감 데이터 커밋을 막는다.
+훅에 막히면 메시지가 알려 주는 대로 고친다. `--no-verify`는 사용자가 명시적으로 승인했을 때만 쓴다.
+
 ## 1. 프로젝트 개요
 
 - **무엇:** 가천대학교 사이버캠퍼스(https://cyber.gachon.ac.kr)용 비공식 MCP 서버.
 - **목표:** LLM이 사람을 거치지 않고 과목별 공지, 주차별 수업자료(텍스트 공지 포함), 과제·퀴즈 마감 등 학업 컨텍스트를 직접 조회하게 한다.
 - **로드맵:** 가천대 전용으로 시작해 오픈소스로 공개한다. 이후 UBION Coursemos를 쓰는 다른 대학으로, 그다음 범용 Moodle로 일반화한다.
 - **상태:** 초기 단계. 사전 조사(시장, 약관, 법적 위험)를 마쳤고, 다음 단계는 실제 계정으로 사이트 구조를 조사하는 것이다. 구현 언어와 스택은 아직 정하지 않았다.
+- **저장소:** GitHub `hangmin3320/gachon-mcp` (private). 기본 브랜치는 `develop`이고, `main`과 `develop`은 보호 브랜치다.
 - **공개 범위:** 학교 측(교수학습개발센터) 문의와 MVP를 마칠 때까지 private로 유지한다. public으로 바꾸기 전에 히스토리 전체를 비밀정보 스캔한다.
 
 ## 2. 대상 시스템 요약
@@ -57,7 +75,9 @@
 | `release/<x.y.z>` | 버전 올리기, CHANGELOG, 마지막 수정 | `develop` → `main` + `develop` |
 | `hotfix/<x.y.z>` | 배포 버전의 긴급 수정 (예: 사이버캠퍼스 UI 변경으로 파서가 깨졌을 때) | `main` → `main` + `develop` |
 
-- `main`과 `develop`에 직접 커밋하지 않는다. 예외는 저장소의 initial commit뿐이다.
+- `main`과 `develop`에 직접 커밋하지 않는다. 예외는 저장소의 initial commit뿐이다. `pre-commit` 훅이 이를 강제한다.
+- 브랜치 이름은 `feature/<소문자-주제>`, `release/<x.y.z>`, `hotfix/<x.y.z>` 형식만 쓴다. 훅이 다른 이름을 막는다.
+- `scripts/setup.sh`는 `main`/`develop`으로의 병합에 `--no-ff`를 기본값으로 건다. 그래도 명령에 `--no-ff`를 명시한다.
 - 문서와 조사 작업도 feature 브랜치에서 한다. 이름은 `feature/docs-<주제>`, `feature/research-<주제>` 형식이다.
 - feature를 develop에 넣을 때는 `git merge --no-ff`를 쓴다. squash merge는 쓰지 않는다.
 - release와 hotfix는 `main`에 `--no-ff`로 병합하고 태그를 붙인 뒤, 같은 내용을 `develop`에도 병합한다.
@@ -94,6 +114,6 @@ docs/
 ## 7. 작업을 이어받을 때
 
 1. 이 파일, `docs/decisions/`, 가장 최근의 `docs/research/` 문서 순서로 읽는다.
-2. `git status`와 `git branch -a`로 진행 중인 feature 브랜치가 있는지 확인한다.
+2. `git status`와 `git branch -a`로 진행 중인 feature 브랜치가 있는지 확인한다. 이어서 할 작업이면 그 브랜치로 옮기고, 새 작업이면 §0 체크리스트를 따른다.
 3. 실제 사이트에 접근하는 작업은 사용자 본인 계정과 세션으로만 한다. 가짜 계정을 만들거나, 인증을 우회하거나, 다른 사람의 계정을 쓰는 시도는 하지 않는다.
 4. 결정이 필요한 일은 추측하지 말고 사용자에게 묻는다. 특히 공개 범위, 학교 문의, 설계 원칙 변경이 그렇다.

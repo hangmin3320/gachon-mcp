@@ -22,7 +22,8 @@
 | 게시판 목록 | `/mod/ubboard/view.php?id={cmid}` | 과목공지, 질의응답 등 |
 | 게시글 | `/mod/ubboard/article.php?id={cmid}&bwid={articleId}` | §4 |
 | 과제 | `/mod/assign/view.php?id={cmid}` | §5 |
-| 강의자료 | `/mod/ubfile/view.php?id={cmid}` → `/mod/ubfile/viewer.php?id={cmid}` → `/local/ubdoc/?id={cmid}&tp=m&pg=ubfile` | §6. 다운로드 링크가 없고 외부 문서 뷰어로만 열린다 |
+| 강의자료 | `/mod/ubfile/view.php?id={cmid}` → `/mod/ubfile/viewer.php?id={cmid}` → `/local/ubdoc/?id={cmid}&tp=m&pg=ubfile` | §6. 외부 문서 뷰어로 열리고, 뷰어의 "Down" 버튼이 원본을 준다 |
+| 강의자료 원본 | `/local/ubdoc/download.php?id={cmid}&tp=m&pg=ubfile` | 세션 인증, `Content-Disposition: attachment`. 뷰어가 다운로드를 허용한 파일만 |
 | VOD | `/mod/vod/view.php?id={cmid}` | 학습 기간, 출석 인정 기한 |
 | VOD 목록 | `/mod/vod/index.php?id={courseId}` | 주차, 이름, 설명 |
 | **학습 진도(VOD 출석)** | `/report/ubcompletion/progress.php?id={courseId}` | §7. 개인정보 포함 |
@@ -84,8 +85,12 @@
 ## 6. 강의자료(ubfile) 뷰어
 
 - `viewer.php`는 `/local/ubdoc/`으로 리다이렉트된다. 이 페이지가 **Coursemos 외부 문서 변환 서버** `doc.coursemos.co.kr/view/v1/viewer/doc.html?fn={hash}&rs=/gachon/{n}/{hash}&rmn={파일명}`을 iframe으로 띄운다. 뷰어 스크립트는 `ubdoc.api.coursemos.co.kr`에서 온다.
-- 화면에 다운로드 링크가 없다. 원본 파일이나 텍스트를 얻으려면 외부 뷰어의 내부 동작을 분석해야 한다.
-- **조사를 여기서 멈췄다.** 의도적으로 다운로드를 막은 자료를 우회해서 꺼내는 일은 학교 공지(§9)가 문제 삼은 "강의자료 반출"에 가장 가깝다. 자료 본문 제공 여부는 사용자 결정과 학교 협의 사항으로 남긴다. 그 전까지 MCP는 자료의 **제목, 크기, 주차, 링크**만 제공한다.
+- 바깥 페이지(`ubfile/view.php`, `local/ubdoc/`)에는 다운로드 링크가 없다. **뷰어 안에 "Down"과 "Print" 버튼이 있다.**
+- 뷰어는 페이지를 이미지로 보여 준다(텍스트 레이어 없음).
+- "Down" 버튼(`#btn-download`)은 사이버캠퍼스의 `/local/ubdoc/download.php?id={cmid}&tp=m&pg=ubfile`로 연결된다. 세션 쿠키로 요청하면 `200 application/pdf`, `Content-Disposition: attachment`로 원본이 온다. 크기는 화면 표시와 일치했다.
+- 뷰어 스크립트(`setDownloadButton`)는 다운로드 URL이 없으면 버튼을 숨긴다. **파일별로 다운로드가 꺼져 있을 수 있다.**
+- 게시판 첨부(`pluginfile.php/.../mod_ubboard/attachment/...`)와 `folder` 파일은 원래 직접 다운로드 링크다.
+- 결론: 학교가 공식으로 주는 다운로드 경로가 있으므로 뷰어를 우회하거나 역분석할 필요가 없다. 강의자료 본문 제공 방식은 `docs/decisions/0001-lecture-material-content.md`에 정했다.
 
 ## 7. 학습 진도(VOD 출석) 페이지와 개인정보
 
@@ -146,8 +151,8 @@
    - `list_deadlines(range)`: iCal 또는 upcoming 페이지
    - `get_assignment(cmid)`: 설명, 제출 여부, 남은 기한
 4. **요청 최소화:** `ubboard/my.php`와 iCal만으로 "새 공지"와 "다가오는 마감"을 처리하고, 강좌 상세는 요청할 때만 연다.
-5. **제외:** VOD 다운로드와 STT, 첨부파일 일괄 다운로드, 참여자 목록, 강의자료 뷰어 우회 추출
-6. **추가 도구 후보:** `get_progress(courseId)`(VOD 출석, 개인정보 제거), `list_quizzes(courseId)`, `get_grades(courseId)`
+5. **제외:** VOD 다운로드와 STT, 첨부파일 일괄 다운로드, 참여자 목록, 다운로드가 꺼진 자료의 우회 추출
+6. **추가 도구 후보:** `get_progress(courseId)`(VOD 출석, 개인정보 제거), `list_quizzes(courseId)`, `get_grades(courseId)`, `get_material_text(cmid)`(ADR 0001)
 7. **개인정보 필터:** 학번, 이름, 휴대폰 번호, IP 주소가 나오는 표는 파서 단계에서 버린다. 출력 전에 한 번 더 패턴을 검사하는 안전망을 둔다.
 
 ## 11. 남은 확인 사항
@@ -155,4 +160,4 @@
 - [ ] 응시 기록이 있는 퀴즈의 시도 요약 표 구조
 - [ ] 서버 쪽 세션 유휴 만료 시간
 - [ ] 표시 언어가 바뀐 원인과 고정 방법
-- [ ] 강의자료 본문 제공 여부: **사용자 결정 + 학교 협의 사항**
+- [ ] 다운로드가 꺼진 자료에서 뷰어와 `download.php`가 실제로 어떻게 동작하는지 (해당 자료를 아직 만나지 못했다)

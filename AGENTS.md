@@ -79,10 +79,23 @@
 - 브랜치 이름은 `feature/<소문자-주제>`, `release/<x.y.z>`, `hotfix/<x.y.z>` 형식만 쓴다. 훅이 다른 이름을 막는다.
 - `scripts/setup.sh`는 `main`/`develop`으로의 병합에 `--no-ff`를 기본값으로 건다. 그래도 명령에 `--no-ff`를 명시한다.
 - 문서와 조사 작업도 feature 브랜치에서 한다. 이름은 `feature/docs-<주제>`, `feature/research-<주제>` 형식이다.
-- feature를 develop에 넣을 때는 `git merge --no-ff`를 쓴다. squash merge는 쓰지 않는다.
-- release와 hotfix는 `main`에 `--no-ff`로 병합하고 태그를 붙인 뒤, 같은 내용을 `develop`에도 병합한다.
+- 병합은 항상 병합 커밋을 남긴다(`--no-ff`). squash와 rebase merge는 쓰지 않는다. GitHub 저장소 설정에서도 막아 두었다.
 - 버전은 SemVer를 따른다. 1.0.0 전까지는 `0.y.z`를 쓴다.
-- remote를 만든 뒤에는 `main`과 `develop`을 보호하고 PR로만 병합한다. GitHub 기본 브랜치는 `develop`으로 한다.
+
+### 병합은 PR로만
+
+`main`과 `develop`은 GitHub 보호 브랜치다(관리자 포함 직접 푸시 금지, PR 필수, 승인 수 0). 로컬에서 `develop`이나 `main`에 병합한 뒤 푸시하면 거부된다.
+
+- **feature → develop**
+  ```sh
+  git push -u origin feature/<주제>
+  gh pr create --base develop --fill
+  gh pr merge --merge          # 사용자가 병합을 요청했을 때만
+  git switch develop && git pull --ff-only
+  ```
+- **release:** `develop`에서 `release/x.y.z`를 만들고 버전과 CHANGELOG를 고친다. `main`으로 PR을 열어 병합한 뒤, `main`의 병합 커밋에 `vX.Y.Z` 태그를 붙여 푸시한다. 이어서 `release/x.y.z` → `develop` PR로 변경을 되돌려 넣는다.
+- **hotfix:** `main`에서 `hotfix/x.y.z`를 만든다. `main`으로 PR을 병합하고 태그를 붙인 뒤, `hotfix/x.y.z` → `develop` PR을 연다.
+- 병합된 feature 브랜치는 사용자가 요청하면 로컬과 원격에서 지운다.
 - 커밋, 푸시, 병합, 브랜치 삭제는 사용자가 요청했을 때만 한다.
 
 ### 커밋 메시지

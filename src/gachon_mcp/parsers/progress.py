@@ -267,6 +267,9 @@ def _find_progress_table(tree: LexborHTMLParser) -> tuple[LexborNode, dict[int, 
     """진도 표를 구조(클래스)로 찾는다. 기존 형식과 새 형식을 함께 본다."""
     old = tree.css("table.user_progress")
     new = tree.css("table.user_progress_table")
+    # 조교·교수 권한 강좌는 진도 페이지가 수강생 전체 진도 보고서(`table.progressreport`)로 나온다.
+    if tree.css_first("table.progressreport") is not None:
+        raise ParseError(_GRADER_VIEW_MESSAGE)
     if len(old) + len(new) > 1:
         # 여러 사용자의 진도가 함께 나오는 화면. 본인 것인지 구조로 가릴 수 없어 읽지 않는다.
         raise ParseError(_GRADER_VIEW_MESSAGE)

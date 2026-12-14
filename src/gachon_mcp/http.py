@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import posixpath
 import re
 import time
@@ -29,6 +30,12 @@ from gachon_mcp.errors import (
 )
 
 SESSION_COOKIE_NAME = "MoodleSession"
+
+# httpx·httpcore는 INFO 레벨에서 요청 URL 전체를 로그로 남긴다. MCP SDK가 루트 로거를 INFO로
+# 설정하므로 그대로 두면 iCal authtoken, userid, 세션 관련 쿼리가 stderr(클라이언트 로그 파일)에
+# 찍힌다. 이 모듈이 유일한 요청 통로이므로 여기서 두 로거를 WARNING으로 고정한다.
+for _name in ("httpx", "httpcore"):
+    logging.getLogger(_name).setLevel(logging.WARNING)
 MAX_REDIRECTS = 5
 
 _LOGIN_PATHS = frozenset({"/login/index.php", "/login.php"})

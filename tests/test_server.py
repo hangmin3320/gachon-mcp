@@ -71,6 +71,11 @@ async def test_gachon_tool_scrubs_and_converts_errors() -> None:
 
     @mcp.tool()
     @gachon_tool
+    async def model_list_tool() -> list[Contact]:
+        return [Contact(name="b", phone="01012345678")]
+
+    @mcp.tool()
+    @gachon_tool
     async def failing_tool() -> str:
         raise NotLoggedInError()
 
@@ -82,6 +87,10 @@ async def test_gachon_tool_scrubs_and_converts_errors() -> None:
         result = await c.call_tool("list_tool", {"n": 7})
         assert not result.is_error
         assert "[IP]" in _text(result) and "192.168" not in _text(result)
+
+        result = await c.call_tool("model_list_tool", {})
+        assert not result.is_error
+        assert result.structured_content == {"result": [{"name": "b", "phone": "[전화번호]"}]}
 
         result = await c.call_tool("failing_tool", {})
         assert result.is_error

@@ -165,6 +165,8 @@ CI(`.github/workflows/ci.yml`)는 `ruff check`, `ruff format --check`, `pyright`
               html = await c.get_html("/local/ubion/user/")
           return parse_my_courses(html)
   ```
+- 도구의 반환 모델(pydantic)은 모듈 최상위에 정의한다. `register()` 안에 두면 `from __future__ import annotations` 때문에 SDK가 반환 타입을 찾지 못한다.
+- MCP SDK는 `ToolError` 메시지 앞에 `Error executing tool <이름>: `을 붙인다. 테스트에서 오류 문장은 `==`가 아니라 `endswith`나 `in`으로 비교한다.
 - 사용자에게 보일 오류는 `errors.py`의 `GachonError` 하위 클래스로 낸다. `gachon_tool`이 `user_message`를 MCP 오류로 바꾸고, 반환값은 `privacy.scrub_obj`를 거친다.
 - **파서는 HTML 문자열을 받는 순수 함수로 짜고 셀렉터는 `parsers/`에만 둔다.** 공용 도우미는 `parsers/_base.py`에 있다. selectolax는 `selectolax.lexbor`만 쓴다(`selectolax.parser`는 1.0에서 import 오류).
 - 다른 학생 정보, 본인 학번·이름·휴대폰·IP가 나오는 표는 파서 단계에서 버린다(§3-5).

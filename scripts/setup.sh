@@ -6,10 +6,9 @@ cd "$(git rev-parse --show-toplevel)"
 chmod +x .githooks/*
 git config core.hooksPath .githooks
 
-# main/develop으로의 병합은 항상 병합 커밋을 남긴다 (git flow --no-ff)
-git config branch.main.mergeoptions --no-ff
-git config branch.develop.mergeoptions --no-ff
-
 mkdir -p .private
 
-echo "완료: hooksPath=$(git config core.hooksPath), main/develop 병합은 --no-ff"
+git config --unset branch.main.mergeoptions 2>/dev/null || true    # 예전 setup.sh가 넣은 설정 정리 (pull --ff-only와 충돌)
+git config --unset branch.develop.mergeoptions 2>/dev/null || true
+
+echo "완료: hooksPath=$(git config core.hooksPath)"

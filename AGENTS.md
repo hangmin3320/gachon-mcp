@@ -77,9 +77,8 @@
 
 - `main`과 `develop`에 직접 커밋하지 않는다. 예외는 저장소의 initial commit뿐이다. `pre-commit` 훅이 이를 강제한다.
 - 브랜치 이름은 `feature/<소문자-주제>`, `release/<x.y.z>`, `hotfix/<x.y.z>` 형식만 쓴다. 훅이 다른 이름을 막는다.
-- `scripts/setup.sh`는 `main`/`develop`으로의 병합에 `--no-ff`를 기본값으로 건다. 그래도 명령에 `--no-ff`를 명시한다.
 - 문서와 조사 작업도 feature 브랜치에서 한다. 이름은 `feature/docs-<주제>`, `feature/research-<주제>` 형식이다.
-- 병합은 항상 병합 커밋을 남긴다(`--no-ff`). squash와 rebase merge는 쓰지 않는다. GitHub 저장소 설정에서도 막아 두었다.
+- 병합은 GitHub PR의 병합 커밋(Create a merge commit)으로만 한다. squash와 rebase merge는 저장소 설정에서 막아 두었다.
 - 버전은 SemVer를 따른다. 1.0.0 전까지는 `0.y.z`를 쓴다.
 
 ### 병합은 PR로만

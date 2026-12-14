@@ -25,7 +25,7 @@
 - **무엇:** 가천대학교 사이버캠퍼스(https://cyber.gachon.ac.kr)용 비공식 MCP 서버.
 - **목표:** LLM이 사람을 거치지 않고 과목별 공지, 주차별 수업자료(텍스트 공지 포함), 과제·퀴즈 마감 등 학업 컨텍스트를 직접 조회하게 한다.
 - **로드맵:** 가천대 전용으로 시작해 오픈소스로 공개한다. 이후 UBION Coursemos를 쓰는 다른 대학으로, 그다음 범용 Moodle로 일반화한다.
-- **상태:** 초기 단계. 사전 조사(시장, 약관, 법적 위험)와 사이트 구조 조사를 마쳤다. 구현 언어와 스택은 아직 정하지 않았다.
+- **상태:** Python 구현 시작(병렬 워커). 사전 조사(시장, 약관, 법적 위험)와 사이트 구조 조사를 마쳤고, 스택은 ADR 0002로 정했다. 공용 계약(뼈대)을 먼저 만들고 기능별 워커가 병렬로 붙인다.
 - **저장소:** GitHub `hangmin3320/gachon-mcp` (private). 기본 브랜치는 `develop`이고, `main`과 `develop`은 보호 브랜치다.
 - **공개 범위:** 학교 측(원격교육운영지원센터, 교수학습개발센터)과 협의하고 MVP를 마칠 때까지 private로 유지한다. 학교 협의는 공개의 **필수 조건**이다. 학교가 외부 AI 서비스의 자동 수집을 금지하는 공지를 냈기 때문이다(`docs/research/2026-12-14-site-structure.md` §9). public으로 바꾸기 전에 히스토리 전체를 비밀정보 스캔한다.
 
@@ -131,3 +131,46 @@ docs/
 2. `git status`와 `git branch -a`로 진행 중인 feature 브랜치가 있는지 확인한다. 이어서 할 작업이면 그 브랜치로 옮기고, 새 작업이면 §0 체크리스트를 따른다.
 3. 실제 사이트에 접근하는 작업은 사용자 본인 계정과 세션으로만 한다. 가짜 계정을 만들거나, 인증을 우회하거나, 다른 사람의 계정을 쓰는 시도는 하지 않는다.
 4. 결정이 필요한 일은 추측하지 말고 사용자에게 묻는다. 특히 공개 범위, 학교 문의, 설계 원칙 변경이 그렇다.
+
+## 8. 개발 환경
+
+스택은 `docs/decisions/0002-python-stack.md`를 본다. Python 3.11 이상, 의존성 관리는 uv, MCP는 **MCP Python SDK v2(`MCPServer`)**를 쓴다.
+
+```sh
+uv sync                      # 의존성 설치 (.venv)
+uv run pytest                # 테스트
+uv run ruff check            # 린트 (uv run ruff format으로 포맷)
+uv run pyright               # 타입 검사
+uv run gachon-mcp            # stdio MCP 서버 실행 (login, logout, status, cache clear 하위 명령)
+```
+
+CI(`.github/workflows/ci.yml`)는 `ruff check`, `ruff format --check`, `pyright`, `pytest`를 모두 통과해야 한다.
+
+### 코드 규칙
+
+- **사이트 요청은 `src/gachon_mcp/http.py`의 `CyberCampusClient`(iCal은 `fetch_ical`)로만 한다.** httpx를 직접 쓰지 않는다. 이 모듈이 GET 전용, 호스트·차단 경로 검사, 리다이렉트, 속도 제한, 세션 만료 감지를 맡는다.
+- **도구는 `tools/<m>.py`의 `register()` 안에서만 등록하고 `gachon_tool` 데코레이터를 쓴다.** `server.py`는 고치지 않는다. `@mcp.tool()`이 바깥, `@gachon_tool`이 안쪽이다.
+  ```python
+  from mcp.server.mcpserver import MCPServer
+
+  from gachon_mcp.tools._common import client, gachon_tool
+
+
+  def register(mcp: MCPServer) -> None:
+      @mcp.tool()
+      @gachon_tool
+      async def list_courses() -> list[Course]:
+          """수강 중인 강좌 목록."""
+          async with client() as c:
+              html = await c.get_html("/local/ubion/user/")
+          return parse_my_courses(html)
+  ```
+- 도구의 반환 모델(pydantic)은 모듈 최상위에 정의한다. `register()` 안에 두면 `from __future__ import annotations` 때문에 SDK가 반환 타입을 찾지 못한다.
+- MCP SDK는 `ToolError` 메시지 앞에 `Error executing tool <이름>: `을 붙인다. 테스트에서 오류 문장은 `==`가 아니라 `endswith`나 `in`으로 비교한다.
+- 사용자에게 보일 오류는 `errors.py`의 `GachonError` 하위 클래스로 낸다. `gachon_tool`이 `user_message`를 MCP 오류로 바꾸고, 반환값은 `privacy.scrub_obj`를 거친다.
+- **파서는 HTML 문자열을 받는 순수 함수로 짜고 셀렉터는 `parsers/`에만 둔다.** 공용 도우미는 `parsers/_base.py`에 있다. selectolax는 `selectolax.lexbor`만 쓴다(`selectolax.parser`는 1.0에서 import 오류).
+- 다른 학생 정보, 본인 학번·이름·휴대폰·IP가 나오는 표는 파서 단계에서 버린다(§3-5).
+- 픽스처는 익명화된 것만 `tests/fixtures/`에 커밋한다. 테스트에서 `load_fixture("<경로>")` fixture로 읽는다. 원본은 `.private/`에 둔다(§4).
+- 테스트의 네트워크는 모두 respx로 모킹한다. 키체인은 conftest의 메모리 backend가 자동으로 대신한다. 가짜 쿠키·토큰 값도 pre-commit 훅 패턴(16자 이상 영숫자 쿠키, 32자 hex 토큰, 학교 이메일)에 걸리지 않게 짓는다.
+- **워커는 실사이트(cyber.gachon.ac.kr)에 접속하지 않는다.** 실사이트 확인은 사용자 본인 세션으로 오케스트레이터가 따로 한다.
+- **계약 파일은 오케스트레이터 승인 없이 바꾸지 않는다:** `pyproject.toml`(`uv.lock` 포함), `src/gachon_mcp/http.py`, `server.py`, `tools/_common.py`, `parsers/_base.py`, `config.py`, `errors.py`. 바꿔야 하면 먼저 묻는다.

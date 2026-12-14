@@ -38,6 +38,7 @@
 | `deadlines/calendar_upcoming.html` | `/calendar/view.php?view=upcoming` | 예정된 일정 5건(과제, VOD) |
 | `deadlines/calendar_monthnow.ics` | iCal 내보내기(`preset_time=monthnow`) | VEVENT 7개. DESCRIPTION은 예시 문장으로 바뀜 |
 | `progress/progress_en.html` | `/report/ubcompletion/progress.php` | **맨 위 개인정보 표(가짜 값)**, `user_progress` 주차별 표, `progress_detail` 표 2개 |
+| `progress/progress_a_ko.html` | `progress.php` → 303 → `/report/ubcompletion/user_progress_a.php` (강좌에 따라 이 화면으로 감) | **다른 형식**: `table.user_progress_table`, 열 = 주차, 강의 자료, 출석인정 요구시간, 총 학습시간(`1회 열람` 포함), 학습활동(O/X), 출석(O/▲/X). 맨 위 개인정보 표(라벨 `학번`, `이름`, `휴대 전화`, 가짜 값), `progress_detail` 표 |
 | `progress/grades_en.html` | `/grade/report/user/index.php` | `user-grade` 표 |
 | `materials/folder.html` | `/mod/folder/view.php` | `.foldertree`, `pluginfile …/mod_folder/content/0/<파일>?forcedownload=1` 3개 |
 | `materials/ubfile_view.html` | `/mod/ubfile/view.php` | "열기" 링크(`/mod/ubfile/viewer.php?id=`)만 있음. 원본 다운로드는 `/local/ubdoc/download.php?id=<cmid>&tp=m&pg=ubfile` |

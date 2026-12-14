@@ -197,3 +197,9 @@ async def test_wait_for_login_closed() -> None:
 async def test_wait_for_login_timeout() -> None:
     context = FakeContext([FakePage(BASE + "/login.php", LOGIN_PAGE_HTML)])
     assert await _wait(FakeBrowser(), context) == "timeout"
+
+
+async def test_conftest_blocks_real_browser() -> None:
+    """conftest 안전장치: interactive_login이 실제 브라우저를 띄우지 못한다."""
+    with pytest.raises(RuntimeError, match="실제 브라우저"):
+        await browser_login.interactive_login(timeout_s=0.01)

@@ -1,0 +1,50 @@
+# ── 민감 데이터: 절대 커밋 금지 (AGENTS.md §4) ──
+# 실제 계정으로 수집한 원본 캡처, 세션, 토큰, 다운로드 자료
+.private/
+*.har
+*cookies*.json
+*cookies*.txt
+*.session
+*.token
+
+# 환경 변수와 비밀정보
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# ── 로컬 캐시와 출력 ──
+.cache/
+cache/
+downloads/
+*.log
+logs/
+
+# ── Node.js ──
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+.npm/
+
+# ── Python ──
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ── OS / 에디터 ──
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# ── 에이전트 로컬 설정 ──
+.claude/settings.local.json

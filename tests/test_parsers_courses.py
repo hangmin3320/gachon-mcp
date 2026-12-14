@@ -234,3 +234,48 @@ def test_section_year_guessed_from_today() -> None:
 def test_outline_without_sections_raises() -> None:
     with pytest.raises(ParseError):
         parse_course_outline("<html><body><div id='region-main'></div></body></html>")
+
+
+def _multi_section_html(*titles: str) -> str:
+    items = "".join(
+        f'<li id="section-{i}" class="section main"><h3 class="sectionname">{t}</h3></li>'
+        for i, t in enumerate(titles, start=1)
+    )
+    return f'<html><body><div id="region-main"><ul>{items}</ul></div></body></html>'
+
+
+@pytest.mark.parametrize(
+    ("today", "expected_year"),
+    [
+        (date(2026, 12, 14), 2026),  # 지난 1학기를 12월에 본다
+        (date(2026, 2, 20), 2026),  # 개강 직전
+        (date(2026, 4, 1), 2026),  # 학기 중
+    ],
+)
+def test_spring_semester_year_is_consistent(today: date, expected_year: int) -> None:
+    html = _multi_section_html("1주차 [3월02일 - 3월08일]", "16주차 [6월15일 - 6월21일]")
+    sections = parse_course_outline(html, today=today).sections
+    assert [s.start for s in sections] == [
+        date(expected_year, 3, 2),
+        date(expected_year, 6, 15),
+    ]
+
+
+def test_fall_semester_viewed_next_spring() -> None:
+    html = _multi_section_html("1주차 [9월01일 - 9월07일]", "15주차 [12월08일 - 12월14일]")
+    sections = parse_course_outline(html, today=date(2027, 5, 10)).sections
+    assert [s.start for s in sections] == [date(2026, 9, 1), date(2026, 12, 8)]
+
+
+def test_winter_session_rolls_over_without_year() -> None:
+    html = _multi_section_html(
+        "1주차 [12월22일 - 12월28일]",
+        "2주차 [12월29일 - 1월04일]",
+        "3주차 [1월05일 - 1월11일]",
+    )
+    sections = parse_course_outline(html, today=date(2027, 1, 6)).sections
+    assert [(s.start, s.end) for s in sections] == [
+        (date(2026, 12, 22), date(2026, 12, 28)),
+        (date(2026, 12, 29), date(2027, 1, 4)),
+        (date(2027, 1, 5), date(2027, 1, 11)),
+    ]

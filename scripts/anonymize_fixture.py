@@ -28,6 +28,7 @@ import re
 import string
 import sys
 from pathlib import Path
+from urllib.parse import quote, quote_plus
 
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / ".private" / "site" / "raw"
@@ -65,13 +66,32 @@ def pseudonym(index: int) -> str:
     )
 
 
+def encoded_forms(value: str) -> list[str]:
+    """URL·href 안에 들어갈 수 있는 퍼센트 인코딩 형태들 (대문자·소문자 hex, 공백 %20/+)."""
+    forms: set[str] = set()
+    for safe in ("", "/"):
+        upper = quote(value, safe=safe)
+        forms.update({upper, re.sub(r"%[0-9A-F]{2}", lambda m: m.group(0).lower(), upper)})
+        forms.add(quote_plus(value, safe=safe))
+    forms.discard(value)
+    return sorted(forms, key=len, reverse=True)
+
+
+def replace_everywhere(text: str, mapping: dict[str, str]) -> str:
+    """원문과 퍼센트 인코딩 형태를 모두 치환한다. 긴 것부터 바꿔야 부분 문자열 충돌이 없다."""
+    for real in sorted(mapping, key=len, reverse=True):
+        fake = mapping[real]
+        for enc in encoded_forms(real):
+            text = text.replace(enc, quote(fake, safe=""))
+        text = text.replace(real, fake)
+    return text
+
+
 def anonymize(text: str, literals: dict[str, str], registry: dict) -> str:
-    # 1. 실제 값: 긴 것부터 바꿔야 부분 문자열 충돌이 없다
-    for real in sorted(literals, key=len, reverse=True):
-        text = text.replace(real, literals[real])
+    # 1. 실제 값 (원문과 URL 인코딩 형태 모두)
+    text = replace_everywhere(text, literals)
     # 2. 사람 이름
-    for real in sorted(registry["names"], key=len, reverse=True):
-        text = text.replace(real, registry["names"][real])
+    text = replace_everywhere(text, registry["names"])
 
     # 3. 학수번호_분반
     def course(m: re.Match[str]) -> str:

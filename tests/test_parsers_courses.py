@@ -72,9 +72,15 @@ def test_home_multiple_professors(load_fixture: Load) -> None:
     assert courses[122726].professors == ["인물C"]
 
 
-def test_home_without_course_list_raises() -> None:
+def test_home_without_courses_is_empty() -> None:
+    assert parse_courses("<html><body><div id='region-main'></div></body></html>") == []
+    html = "<html><body><div id='region-main'><ul class='my-course-lists'></ul></div></body></html>"
+    assert parse_courses(html) == []
+
+
+def test_home_without_main_region_raises() -> None:
     with pytest.raises(ParseError):
-        parse_courses("<html><body><div id='region-main'></div></body></html>")
+        parse_courses("<html><body><p>다른 페이지</p></body></html>")
 
 
 # ── 강좌 주차 구성 ────────────────────────────────────────

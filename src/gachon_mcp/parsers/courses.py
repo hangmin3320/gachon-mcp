@@ -150,7 +150,10 @@ def parse_courses(html: str) -> list[Course]:
     tree = parse(html)
     ul = tree.css_first("#region-main ul.my-course-lists") or tree.css_first("ul.my-course-lists")
     if ul is None:
-        raise ParseError()
+        # 수강 강좌가 없으면 목록(ul)이 없을 수 있다. 본문 영역까지 없으면 구조가 바뀐 것이다.
+        if tree.css_first("#region-main") is None:
+            raise ParseError()
+        return []
     courses: list[Course] = []
     for li in ul.css("li"):
         link = li.css_first("a.course_link")

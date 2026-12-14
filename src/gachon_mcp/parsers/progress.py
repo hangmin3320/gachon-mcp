@@ -2,12 +2,17 @@
 
 담당 페이지:
 - `/report/ubcompletion/progress.php?id={courseId}` 학습 진도(VOD 출석).
+  강좌에 따라 303으로 `/report/ubcompletion/user_progress_a.php?id=`로 가며 표 형식이 다르다.
+  - 기존 형식 `table.user_progress`: 주차 | 자료 | 출석인정 요구시간 | 인정시간(상세 버튼)
+  - 새 형식 `table.user_progress_table`: 주차 | 자료 | 요구시간 | 총 학습시간('N회 열람')
+    | 학습활동(O/X) | 출석(O/▲/X)
   맨 위 개인정보 표(학번, 이름, 휴대폰)와 IP 열은 반드시 버린다.
 - `/grade/report/user/index.php?id={courseId}` 본인 성적
 
 개인정보 원칙(AGENTS.md §3-5):
-- 진도 페이지는 `table.user_progress`만 읽는다. 맨 위 개인정보 표, 제목(`h2`의 이름),
-  `progress_detail` 표(시청 시각, IP, 기기, 내부 트래킹 값)는 아예 선택하지 않는다.
+- 진도 페이지는 `table.user_progress`나 `table.user_progress_table`만 읽는다.
+  맨 위 개인정보 표, 제목(`h2`의 이름), `progress_detail` 표(시청 시각, IP, 기기,
+  내부 트래킹 값)는 아예 선택하지 않는다.
 - 성적 페이지는 `table.user-grade`만 읽는다. 제목(`h2`의 이름)은 읽지 않는다.
 
 언어(한국어/영어 강좌)에 기대지 않도록 클래스와 구조로 먼저 판정하고,
@@ -17,6 +22,7 @@
 from __future__ import annotations
 
 import re
+from typing import Literal
 
 from pydantic import BaseModel
 from selectolax.lexbor import LexborHTMLParser, LexborNode
@@ -47,14 +53,20 @@ class ProgressRow(BaseModel):
     required: str | None
     """출석 인정 요구 시간(예: '34:48')."""
     recognized: str | None
-    """인정된 학습 시간(예: '38:42')."""
+    """인정된 학습 시간(예: '38:42'). 새 형식에서는 총 학습시간(예: '01:21:50')."""
     required_seconds: int | None
     recognized_seconds: int | None
     satisfied: bool | None
-    """인정 시간 ≥ 요구 시간이면 True. 요구 시간이 없으면 None.
+    """출석 칸이 있으면 그 값(출석 O → True, 지각 ▲·결석 X → False).
+    없으면 인정 시간 ≥ 요구 시간이면 True, 요구 시간이 없으면 None.
     요구 시간은 있는데 인정 시간이 비어 있으면(아직 시청하지 않음) False."""
     views: int | None
-    """시청 기록 수('Details (2)'의 2)."""
+    """시청·열람 기록 수('Details (2)'의 2, '1회 열람'의 1)."""
+    activity_done: bool | None = None
+    """학습활동 칸(새 형식). O → True, X·▲ → False. 칸이 없거나 비어 있으면 None."""
+    attendance: Literal["present", "late", "absent"] | None = None
+    """출석 칸(새 형식). O=출석(present), ▲=지각(late), X=결석(absent).
+    칸이 없거나 비어 있으면 None."""
 
 
 class Progress(BaseModel):
@@ -63,7 +75,11 @@ class Progress(BaseModel):
     course_id: int | None
     rows: list[ProgressRow]
     unsatisfied_weeks: list[int]
-    """요구 시간을 채우지 못한 자료가 있는 주차(중복 없이 오름차순)."""
+    """출석을 인정받지 못한(요구 시간 미달·지각·결석) 자료가 있는 주차(중복 없이 오름차순)."""
+    late_weeks: list[int] = []
+    """출석 칸이 지각(▲)인 주차. 출석 칸이 없는 형식이면 빈 목록."""
+    absent_weeks: list[int] = []
+    """출석 칸이 결석(X)인 주차. 출석 칸이 없는 형식이면 빈 목록."""
 
 
 class GradeItem(BaseModel):
@@ -128,15 +144,38 @@ _PROGRESS_LABELS: dict[str, list[str]] = {
         "Attendance required time",
         "Required time",
     ],
-    "recognized": ["Recognition Time", "인정시간", "학습인정시간", "출석인정시간"],
+    "recognized": [
+        "Recognition Time",
+        "인정시간",
+        "학습인정시간",
+        "출석인정시간",
+        "총 학습시간",
+        "Total learning time",
+        "Total study time",
+    ],
+    "activity": ["학습활동", "Learning activity", "Learning activities", "Activity"],
+    "attendance": ["출석", "Attendance"],
 }
 _DEFAULT_PROGRESS_COLUMNS: dict[int, list[str]] = {
     4: ["week", "resource", "required", "recognized"],
     3: ["week", "resource", "recognized"],
 }
+# 새 형식(`user_progress_table`). 요구시간 열은 강좌 설정에 따라 빠질 수 있다.
+_DEFAULT_PROGRESS_TABLE_COLUMNS: dict[int, list[str]] = {
+    6: ["week", "resource", "required", "recognized", "activity", "attendance"],
+    5: ["week", "resource", "recognized", "activity", "attendance"],
+}
+_ATTENDANCE_MARKS: dict[str, Literal["present", "late", "absent"]] = {
+    "O": "present",
+    "○": "present",
+    "▲": "late",
+    "△": "late",
+    "X": "absent",
+    "×": "absent",
+}
 
 
-def _progress_columns(table: LexborNode) -> list[str | None]:
+def _progress_columns(table: LexborNode, defaults: dict[int, list[str]]) -> list[str | None]:
     headers = table.css("thead tr th")
     keys: list[str | None] = []
     for th in headers:
@@ -145,7 +184,7 @@ def _progress_columns(table: LexborNode) -> list[str | None]:
             keys.append("recognized")
             continue
         keys.append(match_label(text(th), _PROGRESS_LABELS))
-    default = _DEFAULT_PROGRESS_COLUMNS.get(len(keys))
+    default = defaults.get(len(keys))
     if default is not None:
         keys = [k if k is not None else default[i] for i, k in enumerate(keys)]
     if "resource" not in keys:
@@ -153,10 +192,53 @@ def _progress_columns(table: LexborNode) -> list[str | None]:
     return keys
 
 
-def _week_number(cell: LexborNode) -> int | None:
+def _grid(table: LexborNode, width: int) -> list[list[LexborNode | None]]:
+    """tbody 행을 rowspan을 펼친 격자로 바꾼다. rowspan으로 덮인 칸은 위 셀을 그대로 쓴다."""
+    pending: dict[int, tuple[LexborNode, int]] = {}  # 열 → (셀, 남은 행 수)
+    grid: list[list[LexborNode | None]] = []
+    for tr in table.css("tbody tr"):
+        cells = [c for c in tr.iter() if c.tag in ("td", "th")]
+        if not cells:
+            continue
+        row: list[LexborNode | None] = []
+        col = 0
+        queue = iter(cells)
+        while col < width:
+            if col in pending:
+                cell, left = pending[col]
+                row.append(cell)
+                if left <= 1:
+                    del pending[col]
+                else:
+                    pending[col] = (cell, left - 1)
+                col += 1
+                continue
+            cell = next(queue, None)
+            if cell is None:
+                break
+            span = _int_attr(cell, "rowspan")
+            if span > 1:
+                pending[col] = (cell, span - 1)
+            row.append(cell)
+            col += 1
+        row.extend([None] * (width - len(row)))
+        grid.append(row)
+    return grid
+
+
+def _int_attr(node: LexborNode, name: str) -> int:
+    value = node.attributes.get(name) or ""
+    return int(value) if value.isdigit() else 1
+
+
+def _week_number(cell: LexborNode | None) -> int | None:
+    if cell is None:
+        return None
     title = cell.css_first(".sectiontitle")
     if title is None:
-        return None
+        # 새 형식은 주차 칸에 숫자만 있다.
+        m = re.fullmatch(r"\d+", text(cell))
+        return int(m.group()) if m else None
     m = _INT_RE.search(text(title))
     if m is None:
         m = _INT_RE.search(title.attributes.get("data-original-title") or "")
@@ -175,42 +257,49 @@ def _module(cell: LexborNode) -> str | None:
     return None
 
 
-def parse_progress(html: str) -> Progress:
-    """`/report/ubcompletion/progress.php` → 주차별 VOD 출석 인정 현황.
+def _mark(cell: LexborNode | None) -> Literal["present", "late", "absent"] | None:
+    if cell is None:
+        return None
+    return _ATTENDANCE_MARKS.get(text(cell).upper())
 
-    `table.user_progress`만 읽는다. 개인정보 표와 시청 기록 상세 표는 건드리지 않는다.
-    주차 셀은 rowspan으로 여러 행을 덮을 수 있어, 주차 셀(`.sectiontitle`)이 없는 행은
-    바로 앞 주차에 속한 것으로 본다.
-    """
-    tree = parse(html)
-    tables = tree.css("table.user_progress")
-    if not tables:
-        raise ParseError()
-    if len(tables) > 1:
+
+def _find_progress_table(tree: LexborHTMLParser) -> tuple[LexborNode, dict[int, list[str]]]:
+    """진도 표를 구조(클래스)로 찾는다. 기존 형식과 새 형식을 함께 본다."""
+    old = tree.css("table.user_progress")
+    new = tree.css("table.user_progress_table")
+    if len(old) + len(new) > 1:
         # 여러 사용자의 진도가 함께 나오는 화면. 본인 것인지 구조로 가릴 수 없어 읽지 않는다.
         raise ParseError(_GRADER_VIEW_MESSAGE)
-    table = tables[0]
-    columns = _progress_columns(table)
+    if new:
+        return new[0], _DEFAULT_PROGRESS_TABLE_COLUMNS
+    if old:
+        return old[0], _DEFAULT_PROGRESS_COLUMNS
+    raise ParseError()
+
+
+def parse_progress(html: str) -> Progress:
+    """`/report/ubcompletion/progress.php`(또는 `user_progress_a.php`) → 주차별 출석 인정 현황.
+
+    `table.user_progress`(기존 형식)나 `table.user_progress_table`(새 형식)만 읽는다.
+    개인정보 표와 시청 기록 상세 표는 건드리지 않는다.
+    주차 셀은 rowspan으로 여러 행을 덮을 수 있어, rowspan을 펼쳐 바로 위 주차에 넣는다.
+    """
+    tree = parse(html)
+    table, defaults = _find_progress_table(tree)
+    columns = _progress_columns(table, defaults)
 
     rows: list[ProgressRow] = []
     current_week: int | None = None
-    for tr in table.css("tbody tr"):
-        cells = [c for c in tr.iter() if c.tag in ("td", "th")]
-        if not cells:
-            continue
-        week = _week_number(cells[0])
+    for grid_row in _grid(table, len(columns)):
+        values: dict[str, LexborNode] = {}
+        for key, cell in zip(columns, grid_row, strict=True):
+            if key is not None and cell is not None:
+                values[key] = cell
+        week = _week_number(values.get("week"))
         if week is not None:
             current_week = week
-            row_keys = columns
-        else:
-            # rowspan으로 주차 셀이 빠진 행.
-            row_keys = [k for k in columns if k != "week"]
         if current_week is None:
             continue
-        values: dict[str, LexborNode] = {}
-        for key, cell in zip(row_keys, cells, strict=False):
-            if key is not None:
-                values[key] = cell
 
         resource_cell = values.get("resource")
         resource = _value(text(resource_cell)) if resource_cell is not None else None
@@ -219,7 +308,11 @@ def parse_progress(html: str) -> Progress:
         recognized = _first_time(recognized_cell)
         required_s = time_to_seconds(required)
         recognized_s = time_to_seconds(recognized)
-        if required_s is None or resource is None:
+        attendance = _mark(values.get("attendance")) if resource is not None else None
+        activity = _mark(values.get("activity")) if resource is not None else None
+        if attendance is not None:
+            satisfied: bool | None = attendance == "present"
+        elif required_s is None or resource is None:
             satisfied = None
         else:
             satisfied = (recognized_s or 0) >= required_s
@@ -238,10 +331,17 @@ def parse_progress(html: str) -> Progress:
                 recognized_seconds=recognized_s,
                 satisfied=satisfied,
                 views=_views(recognized_cell),
+                activity_done=None if activity is None else activity == "present",
+                attendance=attendance,
             )
         )
-    unsatisfied = sorted({r.week for r in rows if r.satisfied is False})
-    return Progress(course_id=_course_id(tree), rows=rows, unsatisfied_weeks=unsatisfied)
+    return Progress(
+        course_id=_course_id(tree),
+        rows=rows,
+        unsatisfied_weeks=sorted({r.week for r in rows if r.satisfied is False}),
+        late_weeks=sorted({r.week for r in rows if r.attendance == "late"}),
+        absent_weeks=sorted({r.week for r in rows if r.attendance == "absent"}),
+    )
 
 
 def _first_time(cell: LexborNode | None) -> str | None:
@@ -257,8 +357,9 @@ def _views(cell: LexborNode | None) -> int | None:
     button = cell.css_first("button.track_detail") or cell.css_first("button")
     if button is None:
         return None
-    m = re.search(r"\((\d+)\)", text(button))
-    return int(m.group(1)) if m else None
+    # 'Details (2)', '상세보기 (3)', '1회 열람' 모두 버튼 글자의 첫 숫자다.
+    m = _INT_RE.search(text(button))
+    return int(m.group()) if m else None
 
 
 # ── 성적 ──────────────────────────────────────────────────

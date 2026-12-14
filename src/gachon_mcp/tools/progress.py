@@ -12,16 +12,26 @@ def register(mcp: MCPServer) -> None:
     @mcp.tool()
     @gachon_tool
     async def get_progress(course_id: int) -> Progress:
-        """한 강좌의 주차별 VOD(녹화강의) 출석 인정 현황을 본다.
+        """한 강좌의 주차별 VOD(녹화강의)·온라인 수업 출석 인정 현황을 본다.
 
-        "출석 인정 시간 채웠어?", "몇 주차 영상을 덜 봤어?", "온라인 출석 현황"처럼
-        동영상 학습 진도나 출석 인정 여부를 물을 때 쓴다. course_id는 list_courses로 얻는다.
+        "출석 인정 시간 채웠어?", "몇 주차 영상을 덜 봤어?", "온라인 출석 현황", "결석한 주차 있어?"
+        처럼 동영상 학습 진도나 출석·지각·결석 여부를 물을 때 쓴다.
+        course_id는 list_courses로 얻는다.
 
         각 행은 주차의 학습자료 하나다. required(출석 인정 요구 시간)와
-        recognized(인정된 학습 시간)를 'MM:SS' 문자열과 초 단위 값으로 주고,
-        satisfied는 인정 시간이 요구 시간 이상인지 나타낸다. 자료가 없는 주차는
-        resource가 null인 행으로 남는다. unsatisfied_weeks는 요구 시간을 아직 채우지 못한
-        자료가 있는 주차 목록이다. 학번·이름·연락처와 시청 기록(시각, IP, 기기)은 담지 않는다.
+        recognized(인정된 학습 시간)를 'MM:SS' 또는 'HH:MM:SS' 문자열과 초 단위 값으로 준다.
+        자료가 없는 주차는 resource가 null인 행으로 남는다.
+
+        강좌에 따라 화면 형식이 달라, 일부 강좌는 학습활동·출석 칸이 더 있다.
+        - attendance: 사이트의 출석 표시. O=출석(present), ▲=지각(late), X=결석(absent).
+          이 칸이 없는 강좌는 null이다.
+        - activity_done: 학습활동 표시. O면 true, X(또는 ▲)면 false, 칸이 없으면 null.
+        - satisfied: attendance가 있으면 출석(O)일 때만 true(지각·결석은 false),
+          없으면 인정 시간이 요구 시간 이상인지로 정한다.
+
+        unsatisfied_weeks는 출석을 인정받지 못한(시간 미달·지각·결석) 자료가 있는 주차,
+        late_weeks·absent_weeks는 출석 칸이 지각·결석인 주차다(출석 칸이 없는 강좌는 빈 목록).
+        학번·이름·연락처와 시청 기록(시각, IP, 기기)은 담지 않는다.
         """
         async with client() as c:
             html = await c.get_html("/report/ubcompletion/progress.php", {"id": course_id})

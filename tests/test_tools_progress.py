@@ -64,6 +64,40 @@ async def test_get_progress(
         assert value not in serialized
 
 
+async def test_get_progress_redirects_to_variant(
+    mcp: MCPServer, respx_mock: respx.MockRouter, load_fixture: Load
+) -> None:
+    # 일부 강좌는 progress.php가 303으로 user_progress_a.php로 가고 표 형식이 다르다.
+    first = respx_mock.get("/report/ubcompletion/progress.php", params={"id": "122726"}).respond(
+        303, headers={"Location": "/report/ubcompletion/user_progress_a.php?id=122726"}
+    )
+    variant = respx_mock.get(
+        "/report/ubcompletion/user_progress_a.php", params={"id": "122726"}
+    ).respond(200, html=load_fixture("progress/progress_a_ko.html"))
+    async with Client(mcp) as c:
+        result = await c.call_tool("get_progress", {"course_id": 122726})
+    assert first.call_count == 1
+    assert variant.call_count == 1
+    assert not result.is_error
+    data = result.structured_content
+    assert data is not None
+    assert data["course_id"] == 122726
+    assert len(data["rows"]) == 15
+    week2 = data["rows"][1]
+    assert week2["recognized_seconds"] == 4910
+    assert week2["views"] == 1
+    assert week2["activity_done"] is True
+    assert week2["attendance"] == "present"
+    assert week2["satisfied"] is True
+    assert data["unsatisfied_weeks"] == [3, 9, 10]
+    assert data["late_weeks"] == [9]
+    assert data["absent_weeks"] == [3, 10]
+
+    serialized = json.dumps(data, ensure_ascii=False) + _text(result)
+    for value in FAKE_PII:
+        assert value not in serialized
+
+
 async def test_get_grades(mcp: MCPServer, respx_mock: respx.MockRouter, load_fixture: Load) -> None:
     route = respx_mock.get("/grade/report/user/index.php", params={"id": "125773"}).respond(
         200, html=load_fixture("progress/grades_en.html")

@@ -215,3 +215,123 @@ def test_progress_refuses_multiple_users() -> None:
     with pytest.raises(ParseError) as exc:
         parse_progress(f"<html><body>{table}{table}</body></html>")
     assert "다른 학생" in exc.value.user_message
+
+
+def test_time_to_seconds_hours_and_minutes() -> None:
+    assert time_to_seconds("01:21:50") == 3600 + 21 * 60 + 50
+    assert time_to_seconds("28:55") == 28 * 60 + 55
+
+
+def test_progress_variant_rows(load_fixture: Load) -> None:
+    progress = parse_progress(load_fixture("progress/progress_a_ko.html"))
+    assert progress.course_id == 122726
+    assert [r.week for r in progress.rows] == list(range(1, 16))
+    by_week = {r.week: r for r in progress.rows}
+
+    # 자료가 없는 주차는 빈 칸이다.
+    for week in (1, 4, 8, 12, 14, 15):
+        empty = by_week[week]
+        assert empty.resource is None
+        assert empty.satisfied is None
+        assert empty.attendance is None
+        assert empty.activity_done is None
+        assert empty.views is None
+
+    w2 = by_week[2]
+    assert w2.resource == "제2강 영화용어(1)"
+    assert w2.module == "zoom"
+    assert w2.required == "01:20:54"
+    assert w2.recognized == "01:21:50"
+    assert w2.required_seconds == 4854
+    assert w2.recognized_seconds == 4910
+    assert w2.views == 1
+    assert w2.activity_done is True
+    assert w2.attendance == "present"
+    assert w2.satisfied is True
+
+    w3 = by_week[3]
+    assert w3.recognized_seconds == 28 * 60 + 55  # 1시간 미만(MM:SS)
+    assert w3.activity_done is False
+    assert w3.attendance == "absent"
+    assert w3.satisfied is False
+
+    w9 = by_week[9]
+    assert w9.required_seconds == 51 * 60 + 10
+    assert w9.attendance == "late"
+    assert w9.activity_done is False
+    assert w9.satisfied is False  # 지각은 출석 인정이 아니다.
+
+    w10 = by_week[10]  # 시청 기록 없음('-')
+    assert w10.recognized is None
+    assert w10.recognized_seconds is None
+    assert w10.views is None
+    assert w10.attendance == "absent"
+    assert w10.satisfied is False
+
+    assert progress.unsatisfied_weeks == [3, 9, 10]
+    assert progress.late_weeks == [9]
+    assert progress.absent_weeks == [3, 10]
+
+
+def test_progress_variant_drops_personal_info(load_fixture: Load) -> None:
+    dumped = parse_progress(load_fixture("progress/progress_a_ko.html")).model_dump_json()
+    for value in FAKE_PII:
+        assert value not in dumped
+    # 시청 기록 상세(기간, 내부 트래킹 값)와 버튼 글자도 담지 않는다.
+    for leaked in ("2331", "1788793200", "2026-09-08", "열람"):
+        assert leaked not in dumped
+
+
+def test_progress_old_format_has_no_attendance(load_fixture: Load) -> None:
+    progress = parse_progress(load_fixture("progress/progress_en.html"))
+    assert all(r.attendance is None and r.activity_done is None for r in progress.rows)
+    assert progress.late_weeks == []
+    assert progress.absent_weeks == []
+
+
+_VARIANT_ROWSPAN_HTML = """
+<html lang="en"><body class="lang-en course-888">
+<table class="table"><tbody><tr><th>Student ID</th><td>200000000</td></tr></tbody></table>
+<table class="table user_progress_table">
+<thead><tr><th></th><th>Resources</th><th>Required</th>
+<th>Total<span class="helptooltip"></span></th><th>Act</th><th>Att</th></tr></thead>
+<tbody>
+<tr><td rowspan="2">6</td><td>first</td><td>10:00</td>
+<td>12:00<br><button class="track_detail" data-modname="vod">2 views</button></td>
+<td>O</td><td rowspan="2">▲</td></tr>
+<tr><td>second</td><td>1:00:00</td><td>59:00</td><td>X</td></tr>
+<tr><td>7</td><td>third</td><td>20:00</td><td>-</td><td>X</td><td>X</td></tr>
+</tbody></table>
+</body></html>
+"""
+
+
+def test_progress_variant_rowspan_unknown_labels() -> None:
+    # 라벨을 몰라도 열 수(6)와 구조로 판정하고, rowspan된 주차·출석 칸을 아래 행에 나눠 준다.
+    progress = parse_progress(_VARIANT_ROWSPAN_HTML)
+    assert progress.course_id == 888
+    assert [(r.week, r.resource, r.attendance, r.activity_done) for r in progress.rows] == [
+        (6, "first", "late", True),
+        (6, "second", "late", False),
+        (7, "third", "absent", False),
+    ]
+    assert progress.rows[0].views == 2
+    assert progress.rows[1].required_seconds == 3600
+    assert progress.unsatisfied_weeks == [6, 7]
+    assert progress.late_weeks == [6]
+    assert "200000000" not in progress.model_dump_json()
+
+
+def test_progress_refuses_mixed_tables() -> None:
+    old = (
+        '<table class="user_progress"><thead><tr><th>Week</th><th>Resources</th></tr></thead>'
+        '<tbody><tr><td><div class="sectiontitle">1</div></td><td>x</td></tr></tbody></table>'
+    )
+    new = (
+        '<table class="user_progress_table"><thead><tr><th></th><th>강의 자료</th></tr></thead>'
+        "<tbody><tr><td>1</td><td>x</td></tr></tbody></table>"
+    )
+    for body in (old + new, new + new):
+        with pytest.raises(ParseError) as exc:
+            parse_progress(f"<html><body>{body}</body></html>")
+        assert "다른 학생" in exc.value.user_message

@@ -41,7 +41,8 @@ NAV_TIMEOUT_MS = 30_000
 
 INSTALL_HINT = (
     "로그인에 쓸 브라우저를 찾지 못했습니다. Chrome이나 Edge를 설치하거나 "
-    "`uv run playwright install chromium`을 실행한 뒤 다시 시도하세요."
+    "터미널에서 `uvx playwright install chromium`(소스에서 실행 중이면 "
+    "`uv run playwright install chromium`)을 실행한 뒤 다시 시도하세요."
 )
 
 

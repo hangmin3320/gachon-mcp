@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import time
 
 import httpx
@@ -333,3 +334,19 @@ async def test_fetch_ical_invalid_body(respx_mock: respx.MockRouter) -> None:
     with pytest.raises(GachonError) as exc:
         await fetch_ical(BASE + "/calendar/export_execute.php?authtoken=fake")
     assert "fake" not in exc.value.user_message
+
+
+async def test_request_urls_not_logged(
+    respx_mock: respx.MockRouter, caplog: pytest.LogCaptureFixture
+) -> None:
+    """MCP SDK가 루트 로거를 INFO로 둬도 요청 URL(토큰 포함)이 로그에 남지 않는다."""
+    from gachon_mcp.server import build_server
+
+    build_server()
+    secret = "calendartoken0000"
+    url = f"{config.BASE_URL}/calendar/export_execute.php?userid=1&authtoken={secret}"
+    respx_mock.get(url).respond(200, text="BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n")
+    with caplog.at_level(logging.INFO):
+        await fetch_ical(url)
+    assert secret not in caplog.text
+    assert logging.getLogger("httpx").getEffectiveLevel() >= logging.WARNING

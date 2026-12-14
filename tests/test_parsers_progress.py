@@ -335,3 +335,16 @@ def test_progress_refuses_mixed_tables() -> None:
         with pytest.raises(ParseError) as exc:
             parse_progress(f"<html><body>{body}</body></html>")
         assert "다른 학생" in exc.value.user_message
+
+
+def test_progress_refuses_course_progress_report() -> None:
+    """조교·교수 권한 강좌의 수강생 전체 진도 보고서는 읽지 않고 권한 문구로 거부한다."""
+    html = (
+        '<html><body><div id="region-main"><table class="progressreport table">'
+        "<tr><th>번호</th><th>이름</th><th>학번</th><th>1주차</th></tr>"
+        "<tr><td>1</td><td>인물A</td><td>000000000</td><td>O</td></tr>"
+        "</table></div></body></html>"
+    )
+    with pytest.raises(ParseError) as exc:
+        parse_progress(html)
+    assert "조교" in exc.value.user_message

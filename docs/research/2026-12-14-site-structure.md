@@ -24,6 +24,7 @@
 | 과제 | `/mod/assign/view.php?id={cmid}` | §5 |
 | 강의자료 | `/mod/ubfile/view.php?id={cmid}` → `/mod/ubfile/viewer.php?id={cmid}` → `/local/ubdoc/?id={cmid}&tp=m&pg=ubfile` | §6. 외부 문서 뷰어로 열리고, 뷰어의 "Down" 버튼이 원본을 준다 |
 | 강의자료 원본 | `/local/ubdoc/download.php?id={cmid}&tp=m&pg=ubfile` | 세션 인증, `Content-Disposition: attachment`. 뷰어가 다운로드를 허용한 파일만 |
+| 폴더 | `/mod/folder/view.php?id={cmid}` | 파일 목록 트리. 각 파일은 `pluginfile.php/{contextId}/mod_folder/content/0/{파일명}?forcedownload=1`로 바로 다운로드 |
 | VOD | `/mod/vod/view.php?id={cmid}` | 학습 기간, 출석 인정 기한 |
 | VOD 목록 | `/mod/vod/index.php?id={courseId}` | 주차, 이름, 설명 |
 | **학습 진도(VOD 출석)** | `/report/ubcompletion/progress.php?id={courseId}` | §7. 개인정보 포함 |
@@ -89,7 +90,12 @@
 - 뷰어는 페이지를 이미지로 보여 준다(텍스트 레이어 없음).
 - "Down" 버튼(`#btn-download`)은 사이버캠퍼스의 `/local/ubdoc/download.php?id={cmid}&tp=m&pg=ubfile`로 연결된다. 세션 쿠키로 요청하면 `200 application/pdf`, `Content-Disposition: attachment`로 원본이 온다. 크기는 화면 표시와 일치했다.
 - 뷰어 스크립트(`setDownloadButton`)는 다운로드 URL이 없으면 버튼을 숨긴다. **파일별로 다운로드가 꺼져 있을 수 있다.**
-- 게시판 첨부(`pluginfile.php/.../mod_ubboard/attachment/...`)와 `folder` 파일은 원래 직접 다운로드 링크다.
+- 게시판 첨부(`pluginfile.php/{contextId}/mod_ubboard/attachment/{articleId}/{파일명}`)는 직접 다운로드 링크다.
+- **`folder` 활동은 뷰어를 거치지 않는다** (머신러닝 강좌 2주차에서 확인).
+  - `mod/folder/view.php?id={cmid}`의 `#intro`에 설명이 있고, `.foldertree`(YUI 트리)에 파일 목록이 있다. 트리라서 하위 폴더가 있을 수 있다.
+  - 파일 링크: `/pluginfile.php/{contextId}/mod_folder/content/0/{파일명}?forcedownload=1`
+  - 세션으로 요청하면 `200 application/pdf`, `Content-Disposition: attachment`로 원본이 바로 온다.
+  - 한 강좌 안에서 `ubfile`(뷰어 경유)과 `folder`(직접 다운로드)가 섞여 쓰인다. 자료 수집은 두 경로를 모두 지원해야 한다.
 - 결론: 학교가 공식으로 주는 다운로드 경로가 있으므로 뷰어를 우회하거나 역분석할 필요가 없다. 강의자료 본문 제공 방식은 `docs/decisions/0001-lecture-material-content.md`에 정했다.
 
 ## 7. 학습 진도(VOD 출석) 페이지와 개인정보

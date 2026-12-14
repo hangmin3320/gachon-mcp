@@ -1,0 +1,131 @@
+# AGENTS.md
+
+이 파일은 이 저장소에서 일하는 모든 에이전트(Claude, Codex 등)와 사람 기여자를 위한 프로젝트 관리 컨텍스트다.
+작업을 이어받으면 이 파일을 먼저 읽고, 규칙이 바뀌면 이 파일을 같은 변경에서 함께 갱신한다.
+
+## 0. 작업 시작 전 체크리스트 (매번, 파일을 고치기 전에)
+
+사용자가 따로 말하지 않아도 아래 순서를 지킨다. 오타 한 글자를 고칠 때도 마찬가지다.
+
+1. **훅이 켜져 있는지 확인한다:** `git config core.hooksPath`가 `.githooks`가 아니면 `scripts/setup.sh`를 실행한다.
+2. **지금 브랜치를 확인한다:** `git branch --show-current`
+3. **`main`이나 `develop`이면 파일을 고치기 전에 feature 브랜치로 옮긴다:**
+   ```sh
+   git switch develop && git pull --ff-only   # remote가 있으면 최신화
+   git switch -c feature/<주제>               # 예: feature/board-parser, feature/docs-adr
+   ```
+4. **이미 feature 브랜치에 있는데 작업 주제가 다르면** `develop`에서 새 feature 브랜치를 만든다. 한 브랜치에 여러 주제를 섞지 않는다.
+5. **병합(`develop`/`main`), 푸시, 브랜치 삭제, 릴리스는** 사용자가 요청했을 때만 한다.
+
+`.githooks/pre-commit`이 `main`/`develop` 직접 커밋, git flow 형식이 아닌 브랜치 이름, 민감 데이터 커밋을 막는다.
+훅에 막히면 메시지가 알려 주는 대로 고친다. `--no-verify`는 사용자가 명시적으로 승인했을 때만 쓴다.
+
+## 1. 프로젝트 개요
+
+- **무엇:** 가천대학교 사이버캠퍼스(https://cyber.gachon.ac.kr)용 비공식 MCP 서버.
+- **목표:** LLM이 사람을 거치지 않고 과목별 공지, 주차별 수업자료(텍스트 공지 포함), 과제·퀴즈 마감 등 학업 컨텍스트를 직접 조회하게 한다.
+- **로드맵:** 가천대 전용으로 시작해 오픈소스로 공개한다. 이후 UBION Coursemos를 쓰는 다른 대학으로, 그다음 범용 Moodle로 일반화한다.
+- **상태:** 초기 단계. 사전 조사(시장, 약관, 법적 위험)를 마쳤고, 다음 단계는 실제 계정으로 사이트 구조를 조사하는 것이다. 구현 언어와 스택은 아직 정하지 않았다.
+- **저장소:** GitHub `hangmin3320/gachon-mcp` (private). 기본 브랜치는 `develop`이고, `main`과 `develop`은 보호 브랜치다.
+- **공개 범위:** 학교 측(교수학습개발센터) 문의와 MVP를 마칠 때까지 private로 유지한다. public으로 바꾸기 전에 히스토리 전체를 비밀정보 스캔한다.
+
+## 2. 대상 시스템 요약
+
+- 사이버캠퍼스는 **Moodle + UBION Coursemos v2 테마**다. 유지보수는 (주)유비온이 위탁받아 한다.
+- 로그인: 일반 폼(`/login/index.php`)과 통합 SSO(`sso.gachon.ac.kr`)를 함께 지원한다.
+- Moodle 웹서비스(`/webservice/rest/server.php`)와 토큰 엔드포인트(`/login/token.php`)가 존재한다. 학생 계정으로 토큰이 발급되는지는 아직 확인하지 않았다.
+- 공지는 표준 forum이 아니라 UBION 자체 게시판 `mod/ubboard`에 있다.
+- 자세한 근거는 `docs/research/`의 조사 문서를 본다.
+
+## 3. 반드시 지킬 설계 원칙
+
+조사 결과에서 나온 원칙이다. 바꾸려면 먼저 사용자와 합의하고 ADR(`docs/decisions/`)로 남긴다.
+
+1. **로컬 전용:** 사용자 PC에서 stdio로 도는 MCP 서버만 만든다. 학생 인증정보를 맡아 대신 접속하는 호스팅형·원격 서버는 만들지 않는다. 같은 구조의 mcp4lms가 대학에 차단돼 종료된 선례가 있다.
+2. **읽기 전용:** 과제 제출, 글쓰기, 출석이나 영상 시청 기록 조작 같은 쓰기 동작은 구현하지 않는다.
+3. **비밀번호를 받지 않는다:** 사용자가 브라우저에서 직접 로그인하고, 세션이나 토큰은 OS 키체인에만 저장한다.
+4. **서버 부하 최소화:** 요청 간격과 동시 요청 수를 제한하고 로컬 캐시를 쓴다. 백그라운드 폴링은 기본값을 끈다.
+5. **데이터 최소화:** 다른 학생의 개인정보(참여자 목록, 작성자 정보)는 수집하지 않거나 가린다. 강의자료는 로컬에만 두고 재배포하는 기능을 만들지 않는다.
+6. **학교가 요청하거나 차단하면 즉시 중단한다.** README에 비공식 고지와 함께 이를 명시한다.
+
+## 4. 민감 데이터 취급 (가장 중요)
+
+사이트 조사와 개발 중에는 학번, 이름, 다른 학생 정보, 교수 자료, 세션 쿠키가 담긴 데이터가 생긴다.
+
+| 층 | 위치 | git |
+|---|---|---|
+| 원본 캡처 (HTML, HAR, 스크린샷, 쿠키, 토큰, 다운로드한 자료) | `.private/` | **절대 커밋 금지** (gitignore) |
+| 익명화한 테스트 픽스처 | `tests/fixtures/` | 익명화를 거친 것만 커밋 |
+| 분석 결과 (페이지 구조, 엔드포인트 지도, 셀렉터) | `docs/` | 커밋 |
+
+- 원본은 언제나 `.private/` 아래에 저장한다. 저장소의 다른 위치에 두지 않는다.
+- 커밋하기 전에 diff에 학번, 실명, `MoodleSession` 쿠키, `wstoken`/`token=` 값, 이메일이 없는지 확인한다. 학번은 형식이 자주 바뀌어 훅이 검사하지 않으므로 직접 확인한다.
+- 실제 계정 정보, 토큰, 개인 데이터를 커밋 메시지, 이슈, PR 본문, 로그에 쓰지 않는다.
+- 실수로 커밋했다면 푸시하지 말고 사용자에게 바로 알린다.
+
+## 5. Git 버전 관리: git flow
+
+혼자 개발하더라도 git flow를 지킨다.
+
+| 브랜치 | 역할 | 출발 → 병합 대상 |
+|---|---|---|
+| `main` | 릴리스만. 모든 병합 커밋에 `vX.Y.Z` 태그를 붙인다 | — |
+| `develop` | 통합 브랜치. 평소 작업의 기준 | `main`에서 생성 |
+| `feature/<이름>` | 기능, 문서, 조사 기록 | `develop` → `develop` |
+| `release/<x.y.z>` | 버전 올리기, CHANGELOG, 마지막 수정 | `develop` → `main` + `develop` |
+| `hotfix/<x.y.z>` | 배포 버전의 긴급 수정 (예: 사이버캠퍼스 UI 변경으로 파서가 깨졌을 때) | `main` → `main` + `develop` |
+
+- `main`과 `develop`에 직접 커밋하지 않는다. 예외는 저장소의 initial commit뿐이다. `pre-commit` 훅이 이를 강제한다.
+- 브랜치 이름은 `feature/<소문자-주제>`, `release/<x.y.z>`, `hotfix/<x.y.z>` 형식만 쓴다. 훅이 다른 이름을 막는다.
+- 문서와 조사 작업도 feature 브랜치에서 한다. 이름은 `feature/docs-<주제>`, `feature/research-<주제>` 형식이다.
+- 병합은 GitHub PR의 병합 커밋(Create a merge commit)으로만 한다. squash와 rebase merge는 저장소 설정에서 막아 두었다.
+- 버전은 SemVer를 따른다. 1.0.0 전까지는 `0.y.z`를 쓴다.
+
+### 병합은 PR로만
+
+`main`과 `develop`은 GitHub 보호 브랜치다(PR 필수, 승인 수 0). 저장소 관리자(사용자 본인)만 급할 때 직접 푸시할 수 있도록 관리자 예외를 열어 두었다. **에이전트는 이 예외를 쓰지 않는다.** 사용자의 계정 권한으로 실행되더라도 `main`/`develop`에 직접 푸시하지 말고 항상 PR로 병합한다.
+
+- **feature → develop**
+  ```sh
+  git push -u origin feature/<주제>
+  gh pr create --base develop --fill
+  gh pr merge --merge          # 사용자가 병합을 요청했을 때만
+  git switch develop && git pull --ff-only
+  ```
+- **release:** `develop`에서 `release/x.y.z`를 만들고 버전과 CHANGELOG를 고친다. `main`으로 PR을 열어 병합한 뒤, `main`의 병합 커밋에 `vX.Y.Z` 태그를 붙여 푸시한다. 이어서 `release/x.y.z` → `develop` PR로 변경을 되돌려 넣는다.
+- **hotfix:** `main`에서 `hotfix/x.y.z`를 만든다. `main`으로 PR을 병합하고 태그를 붙인 뒤, `hotfix/x.y.z` → `develop` PR을 연다.
+- 병합된 feature 브랜치는 사용자가 요청하면 로컬과 원격에서 지운다.
+- 커밋, 푸시, 병합, 브랜치 삭제는 사용자가 요청했을 때만 한다.
+
+### 커밋 메시지
+
+[Conventional Commits](https://www.conventionalcommits.org/) 형식을 쓴다. 타입은 영어로, 설명은 한국어로 써도 된다.
+
+```
+<type>(<scope>): <설명>
+
+<본문: 무엇을 왜 바꿨는지>
+```
+
+- 타입: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `build`, `ci`
+- 예: `docs(research): 시장·약관 사전 조사 추가`, `feat(board): ubboard 공지 목록 조회`
+
+## 6. 문서 구조
+
+```
+docs/
+  research/     # 날짜를 붙인 조사 기록 (YYYY-MM-DD-<주제>.md). 작성 후 수정하지 않는다
+  decisions/    # ADR (NNNN-<제목>.md). 조사에서 나온 결정만 짧게. 계속 유지한다
+  architecture.md  # 현재 설계. 계속 갱신한다
+```
+
+- 조사 문서는 그 시점의 스냅샷이다. 사실이 바뀌면 기존 문서를 고치지 않고 새 날짜의 문서를 추가한다.
+- 설계 결정이 바뀌면 기존 ADR의 상태를 `Superseded`로 바꾸고 새 ADR을 쓴다.
+- 문서는 한국어로 쓴다. 코드, 식별자, 커밋 타입은 영어를 쓴다.
+
+## 7. 작업을 이어받을 때
+
+1. 이 파일, `docs/decisions/`, 가장 최근의 `docs/research/` 문서 순서로 읽는다.
+2. `git status`와 `git branch -a`로 진행 중인 feature 브랜치가 있는지 확인한다. 이어서 할 작업이면 그 브랜치로 옮기고, 새 작업이면 §0 체크리스트를 따른다.
+3. 실제 사이트에 접근하는 작업은 사용자 본인 계정과 세션으로만 한다. 가짜 계정을 만들거나, 인증을 우회하거나, 다른 사람의 계정을 쓰는 시도는 하지 않는다.
+4. 결정이 필요한 일은 추측하지 말고 사용자에게 묻는다. 특히 공개 범위, 학교 문의, 설계 원칙 변경이 그렇다.

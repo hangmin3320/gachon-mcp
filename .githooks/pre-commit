@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# 커밋 가드레일 (AGENTS.md §0, §4, §5)
+# 1. main/develop 직접 커밋 차단 (병합 커밋은 허용)
+# 2. git flow 브랜치 이름 검사
+# 3. 민감 데이터(.private/, 세션 쿠키, 토큰, 학교 이메일) 커밋 차단
+set -uo pipefail
+
+fail() {
+  printf '\n\033[31m[pre-commit 차단]\033[0m %s\n\n' "$1" >&2
+  exit 1
+}
+
+branch="$(git symbolic-ref --short -q HEAD || true)"
+git_dir="$(git rev-parse --git-dir)"
+
+# ── 1. 보호 브랜치 ──
+if [[ "$branch" == "main" || "$branch" == "develop" ]]; then
+  if [[ ! -f "$git_dir/MERGE_HEAD" ]]; then
+    fail "'$branch'에는 직접 커밋할 수 없습니다.
+변경을 유지한 채 feature 브랜치로 옮기세요:
+  git switch develop          # 지금이 main이면, 작업 중인 변경은 그대로 따라옵니다
+  git switch -c feature/<주제>
+그다음 다시 커밋하세요. (AGENTS.md §0, §5)"
+  fi
+fi
+
+# ── 2. 브랜치 이름 ──
+if [[ -n "$branch" && "$branch" != "main" && "$branch" != "develop" ]]; then
+  if ! [[ "$branch" =~ ^(feature/[a-z0-9][a-z0-9._-]*|release/[0-9]+\.[0-9]+\.[0-9]+|hotfix/[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+    fail "브랜치 이름 '$branch'이(가) git flow 형식이 아닙니다.
+허용: feature/<소문자-주제>, release/<x.y.z>, hotfix/<x.y.z>
+이름 변경: git branch -m <새-이름>  (AGENTS.md §5)"
+  fi
+fi
+
+# ── 3. 민감 데이터 ──
+private_files="$(git diff --cached --name-only --diff-filter=ACMR | grep -E '^\.private/' || true)"
+if [[ -n "$private_files" ]]; then
+  fail ".private/ 아래 파일은 커밋할 수 없습니다:
+$private_files
+제외: git restore --staged .private/  (AGENTS.md §4)"
+fi
+
+# 추가된 줄만 검사한다. 이 훅 파일 자체는 패턴을 담고 있으므로 제외한다.
+added="$(git diff --cached -U0 --diff-filter=ACMR -- . ':(exclude).githooks/' | grep -E '^\+[^+]' || true)"
+
+check() {
+  local label="$1" pattern="$2" hits
+  hits="$(printf '%s\n' "$added" | grep -nE "$pattern" | head -5 || true)"
+  if [[ -n "$hits" ]]; then
+    fail "민감 데이터로 보이는 내용이 있습니다: $label
+$hits
+익명화하거나 원본은 .private/에 두세요. 오탐이 확실하면 사용자 승인 후에만 --no-verify를 씁니다. (AGENTS.md §4)"
+  fi
+}
+
+check "Moodle 세션 쿠키"   'MoodleSession[A-Za-z0-9_]*[=:"[:space:]]+[A-Za-z0-9]{16,}'
+check "Moodle 웹서비스 토큰" '(wstoken|privatetoken|token)["'"'"']?[=:[:space:]]+["'"'"']?[A-Fa-f0-9]{32}'
+check "sesskey 값"          'sesskey["'"'"']?[=:[:space:]]+["'"'"']?[A-Za-z0-9]{10}'
+check "학교 이메일 주소"     '[A-Za-z0-9._%+-]+@([a-z]+\.)?gachon\.ac\.kr'
+
+exit 0

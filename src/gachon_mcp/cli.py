@@ -20,9 +20,9 @@ def _serve() -> int:
 def _login() -> int:
     from gachon_mcp.auth import browser_login
 
-    asyncio.run(browser_login.interactive_login())
-    print("로그인했습니다. 세션을 키체인에 저장했습니다.")
-    return 0
+    result = asyncio.run(browser_login.interactive_login())
+    print(result.message, file=sys.stdout if result.ok else sys.stderr)
+    return 0 if result.ok else 1
 
 
 def _logout() -> int:

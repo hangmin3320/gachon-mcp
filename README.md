@@ -50,7 +50,7 @@ Claude, Codex 같은 MCP 클라이언트에 연결하면 "이번 주 마감 뭐 
 - **로컬 실행:** 사용자 PC에서 stdio로만 실행됩니다. 인증정보를 맡아 대신 접속하는 원격 서버는 없습니다.
 - **읽기 전용:** 과제 제출, 글쓰기, 출석이나 동영상 시청 기록 조작 같은 쓰기 동작은 구현하지 않습니다.
 - **비밀번호를 받지 않음:** 사용자가 브라우저에서 학교 통합 로그인(SSO)을 직접 합니다. 이 도구는 아이디와 비밀번호를 보지 않습니다.
-- **서버 부하 최소화:** 요청은 한 번에 하나씩, 요청 사이 최소 1초 간격(`GACHON_MCP_MIN_INTERVAL`로 늘릴 수 있고 0.5초 밑으로는 줄지 않음)을 둡니다. 백그라운드 폴링은 하지 않습니다.
+- **서버 부하 최소화:** 요청은 한 번에 하나씩, 요청 사이 최소 1초 간격(`GACHON_MCP_MIN_INTERVAL`로 조정할 수 있고, 최소 0.5초)을 둡니다. 백그라운드 폴링은 하지 않습니다.
 - **다른 학생 정보 미수집:** 작성자 외의 참여자 목록, 다른 학생의 제출물·성적·명단은 읽지 않습니다. 본인 학번·이름·연락처·IP가 나오는 표도 버립니다. 조교로 들어간 강좌에서도 마찬가지입니다.
 - **강의자료는 허용된 것만:** 학교 뷰어가 다운로드를 허용한 파일만, 요청할 때 한 건씩 받습니다. 다운로드가 꺼진 자료는 우회하지 않습니다. 일괄 다운로드와 동영상(VOD) 다운로드는 하지 않습니다.
 
@@ -64,7 +64,7 @@ Claude, Codex 같은 MCP 클라이언트에 연결하면 "이번 주 마감 뭐 
 | 강의자료 원본과 추출한 텍스트 | 이 PC의 사용자 캐시 폴더에만 **7일** 동안 둡니다. `gachon-mcp cache clear`로 바로 지울 수 있습니다. |
 | **도구 결과(강좌 목록, 공지 본문, 과제 설명, 강의자료 텍스트, 성적 등)** | **사용 중인 LLM 제공자(Anthropic, OpenAI 등)에게 전달됩니다.** MCP 클라이언트가 도구 결과를 모델에 보내기 때문입니다. 제공자가 이 데이터를 어떻게 보관·이용하는지는 각 제공자의 정책을 따릅니다. |
 
-이 서버 자체는 사이버캠퍼스 외의 다른 곳으로 데이터를 보내지 않습니다. 하지만 LLM에 넘어간 내용은 이 서버가 통제할 수 없습니다. 민감한 자료라면 묻기 전에 한 번 더 생각해 주세요.
+이 서버 자체는 학교 사이트(`cyber.gachon.ac.kr`, 로그인 때 `sso.gachon.ac.kr`) 외의 다른 곳으로 데이터를 보내지 않습니다(설치할 때 `uvx`가 GitHub·PyPI에서 패키지를 받는 것은 별개입니다). 하지만 LLM에 넘어간 내용은 이 서버가 통제할 수 없습니다. 민감한 자료라면 묻기 전에 한 번 더 생각해 주세요.
 
 **사용자의 책임**
 
@@ -78,8 +78,9 @@ Claude, Codex 같은 MCP 클라이언트에 연결하면 "이번 주 마감 뭐 
 - **[uv](https://docs.astral.sh/uv/getting-started/installation/)**: Python과 의존성을 알아서 설치합니다. Python을 따로 깔 필요는 없습니다(3.11 이상이 필요하며 uv가 받아 옵니다).
 - **Chrome 또는 Edge:** 로그인 창을 띄울 때 씁니다. 둘 다 없으면 Playwright의 Chromium을 한 번 설치합니다.
   ```sh
-  uvx playwright install chromium
+  uvx --from git+https://github.com/hangmin3320/gachon-mcp playwright install chromium
   ```
+  gachon-mcp 안의 Playwright 버전과 맞는 Chromium을 받습니다. 그냥 `uvx playwright install chromium`도 대개 동작하지만 버전이 어긋날 수 있습니다.
 
 ## 설치와 연결
 
@@ -202,7 +203,7 @@ gachon-mcp cache clear  강의자료 로컬 캐시 삭제
 사이버캠퍼스 세션은 일정 시간이 지나면 끝납니다. "로그인해줘"라고 하거나 터미널에서 `gachon-mcp login`을 실행하세요. `gachon-mcp status`로 세션이 저장돼 있는지 볼 수 있습니다.
 
 **로그인 브라우저가 열리지 않음**
-Chrome → Edge → Playwright Chromium 순서로 찾습니다. 셋 다 없으면 `uvx playwright install chromium`을 실행하세요. 클라이언트에서 도구가 시간 초과로 끊기면(특히 Codex 기본 60초) 터미널에서 `gachon-mcp login`으로 로그인하세요.
+Chrome → Edge → Playwright Chromium 순서로 찾습니다. 셋 다 없으면 `uvx --from git+https://github.com/hangmin3320/gachon-mcp playwright install chromium`을 실행하세요. 오류 메시지가 안내하는 `uv run playwright …`는 저장소를 받아 개발할 때의 명령입니다. 클라이언트에서 도구가 시간 초과로 끊기면(특히 Codex 기본 60초) 터미널에서 `gachon-mcp login`으로 로그인하세요.
 
 **"다운로드가 허용되지 않았습니다" (`allowed=false`)**
 교수자가 학교 뷰어에서 다운로드를 꺼 둔 자료입니다. 이 도구는 이런 자료를 우회해서 읽지 않습니다(화면 캡처 OCR 등도 하지 않습니다). 사이버캠퍼스에서 직접 보세요. HWP, 이미지, zip처럼 텍스트로 바꾸지 못하는 형식은 `supported=false`로 나옵니다.

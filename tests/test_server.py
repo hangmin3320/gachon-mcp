@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from mcp import Client
 from mcp.server.mcpserver import MCPServer
@@ -125,10 +127,13 @@ def test_cli_logout_clears(capsys: pytest.CaptureFixture[str]) -> None:
     assert store.load_session() is None
 
 
-@pytest.mark.parametrize("argv", [["cache", "clear"]])
-def test_cli_not_implemented(argv: list[str], capsys: pytest.CaptureFixture[str]) -> None:
-    assert cli.main(argv) == cli.NOT_IMPLEMENTED_EXIT
-    assert "아직 구현되지 않았습니다" in capsys.readouterr().err
+def test_cli_cache_clear(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    # conftest의 autouse fixture가 config.cache_dir를 tmp_path로 돌린다.
+    (tmp_path / "materials").mkdir()
+    (tmp_path / "materials" / "dummy.json").write_text("{}")
+    assert cli.main(["cache", "clear"]) == 0
+    assert "1개를 지웠습니다" in capsys.readouterr().out
+    assert list((tmp_path / "materials").iterdir()) == []
 
 
 @pytest.mark.parametrize(("ok", "code"), [(True, 0), (False, 1)])

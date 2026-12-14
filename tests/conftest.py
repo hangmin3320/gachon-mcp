@@ -1,6 +1,7 @@
 """공용 테스트 fixture.
 
 - 실제 키체인을 건드리지 않도록 메모리 keyring 백엔드를 자동으로 쓴다.
+- 캐시 디렉터리(config.cache_dir)는 테스트마다 tmp_path로 돌린다.
 - 실사이트에 요청하지 않는다. 네트워크는 respx로 모킹한다.
 """
 
@@ -16,6 +17,7 @@ import respx
 from keyring.backend import KeyringBackend
 from keyring.errors import PasswordDeleteError
 
+from gachon_mcp import config
 from gachon_mcp.config import BASE_URL
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
@@ -53,6 +55,13 @@ def no_real_browser(monkeypatch: pytest.MonkeyPatch) -> None:
         raise RuntimeError("테스트에서 실제 브라우저(Playwright)를 띄우지 않습니다.")
 
     monkeypatch.setattr(playwright.async_api, "async_playwright", _blocked)
+
+
+@pytest.fixture(autouse=True)
+def isolated_cache_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """모든 테스트에서 캐시 디렉터리를 tmp_path로 돌린다. 실제 사용자 캐시를 건드리지 않는다."""
+    monkeypatch.setattr(config, "cache_dir", lambda: tmp_path)
+    return tmp_path
 
 
 @pytest.fixture(autouse=True)

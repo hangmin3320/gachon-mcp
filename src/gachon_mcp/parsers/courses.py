@@ -150,7 +150,10 @@ def parse_courses(html: str) -> list[Course]:
     tree = parse(html)
     ul = tree.css_first("#region-main ul.my-course-lists") or tree.css_first("ul.my-course-lists")
     if ul is None:
-        raise ParseError()
+        # 수강 강좌가 없으면 목록(ul)이 없을 수 있다. 본문 영역까지 없으면 구조가 바뀐 것이다.
+        if tree.css_first("#region-main") is None:
+            raise ParseError()
+        return []
     courses: list[Course] = []
     for li in ul.css("li"):
         link = li.css_first("a.course_link")
@@ -274,13 +277,12 @@ def _section_dates(title: str, year: int) -> tuple[date | None, date | None]:
 
 
 def _guess_year(month: int, today: date) -> int:
-    """연도가 없는 월로 학기 연도를 추정한다. 오늘과 6개월 넘게 떨어지면 앞뒤 해로 본다."""
-    diff = month - today.month
-    if diff > 6:
-        return today.year - 1
-    if diff < -6:
-        return today.year + 1
-    return today.year
+    """연도 없는 첫 주차의 월로 학기 연도를 추정한다.
+
+    지난 학기를 다시 보는 일이 많으므로 과거 쪽으로 기운다. 첫 주차 월이 이번 달보다
+    한 달 넘게 뒤면(예: 5월에 9월 시작 강좌) 작년 학기로 본다.
+    """
+    return today.year - 1 if month > today.month + 1 else today.year
 
 
 def _activity(li: LexborNode) -> Activity | None:
@@ -401,22 +403,24 @@ def parse_course_outline(
     if not nodes:
         raise ParseError()
 
-    today = today or date.today()
+    titles = {number: text(nodes[number].css_first(".sectionname")) for number in sorted(nodes)}
+    if year is None:
+        # 모든 섹션에 같은 기준 연도를 쓴다. 섹션마다 따로 추정하면 한 학기가 두 해로 갈린다.
+        today = today or date.today()
+        first = next((pairs[0] for t in titles.values() if (pairs := _month_days(t))), None)
+        year = _guess_year(first[0], today) if first else today.year
+
     sections: list[Section] = []
-    for number in sorted(nodes):
+    sec_year = year
+    for number, title in titles.items():
         li = nodes[number]
-        title = text(li.css_first(".sectionname"))
-        if year is not None:
-            sec_year = year
-        else:
-            pairs = _month_days(title)
-            sec_year = _guess_year(pairs[0][0], today) if pairs else today.year
         start, end = _section_dates(title, sec_year)
-        # 학기 연도가 주어졌는데 학기가 해를 넘기면(예: 겨울 계절학기) 앞 섹션보다 한참 이르다.
-        if year is not None and start is not None and sections:
+        # 학기가 해를 넘기면(예: 겨울 계절학기) 앞 섹션보다 한참 이르게 나온다.
+        if start is not None and sections:
             prev = next((s.start for s in reversed(sections) if s.start), None)
             if prev is not None and (prev - start).days > 180:
-                start, end = _section_dates(title, sec_year + 1)
+                sec_year += 1
+                start, end = _section_dates(title, sec_year)
 
         content = li.css_first(".content")
         summary = (content or li).css_first(".summary")

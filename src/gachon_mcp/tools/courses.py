@@ -74,6 +74,8 @@ def register(mcp: MCPServer) -> None:
         활동 목록이 있다. 활동은 강의자료(ubfile, folder), 과제(assign), 퀴즈(quiz),
         동영상(vod, 지각 기한 late_until 포함), Zoom, 링크(url), 게시판(ubboard),
         텍스트 공지(label, 본문은 text)다.
+        게시판(ubboard) 활동에는 board_kind가 있다. notice는 과목공지, qna는 질의응답,
+        general은 학생도 글을 쓰는 일반 게시판이다. get_notice는 notice 게시판 글만 연다.
         "이번 주 뭐 해야 해", "3주차 자료", "강의계획/주차별 공지"를 물을 때 쓴다.
         course_id는 list_courses에서 얻는다. week(0=강좌 개요, 1=1주차…)를 주면 그 주차만 돌려준다.
         긴 본문·설명은 2000자에서 잘리고 truncated=True로 표시된다.

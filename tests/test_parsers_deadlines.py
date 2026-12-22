@@ -61,8 +61,10 @@ def test_assignment_details_en_graded_early(load_fixture: Load) -> None:
     a = parse_assignment(load_fixture("deadlines/assign_en_graded_early.html"), now=NOW)
     assert a.title == "Programming Homework 1"
     assert a.intro == "- Classification models"
-    # 내 제출 파일만. 과제 설명 첨부는 intro_files로 따로 둔다.
-    assert a.files == ["PHW1_Report.docx", "phw1.py"]
+    # 내 제출 파일은 개수와 형식만. 과제 설명 첨부는 intro_files로 따로 둔다.
+    assert (a.file_count, a.file_types) == (2, ["docx", "py"])
+    dumped = a.model_dump_json()
+    assert "PHW1_Report" not in dumped and "phw1.py" not in dumped
     assert a.intro_files == ["2026-ML-PHW1.pptx", "Grading Criteria for Programming Homework 1.pdf"]
     assert a.last_modified == kst(2026, 9, 21, 13, 55)
     assert a.time_remaining_text is not None and "early" in a.time_remaining_text
@@ -77,19 +79,20 @@ def test_assignment_details_en_graded_early(load_fixture: Load) -> None:
 def test_assignment_group_and_ko_fields(load_fixture: Load) -> None:
     group = parse_assignment(load_fixture("deadlines/assign_en_group.html"), now=NOW)
     assert group.group == "Team1"
-    assert group.files == ["Team1_source_description.zip"]
+    assert (group.file_count, group.file_types) == (1, ["zip"])
+    assert "Team1_source_description" not in group.model_dump_json()
 
     ko = parse_assignment(load_fixture("deadlines/assign_ko_submitted.html"), now=NOW)
     assert ko.time_remaining_text == "3 시간 45 분"
     assert ko.last_modified == kst(2026, 12, 14, 15, 23)
     assert ko.attempt_text is not None and "시도 1" in ko.attempt_text
-    assert len(ko.files) == 1 and ko.files[0].endswith(".pdf")
+    assert (ko.file_count, ko.file_types) == (1, ["pdf"])
     assert ko.grade is None and ko.grade_feedback is None
     # 제출 파일 링크(href)는 담지 않는다.
     assert "pluginfile" not in ko.model_dump_json()
 
     online = parse_assignment(load_fixture("deadlines/assign_ko_onlinetext_graded.html"), now=NOW)
-    assert online.files == []
+    assert (online.file_count, online.file_types) == (0, [])
     assert online.grade == "92.00 / 100.00"
     assert "인물" not in online.model_dump_json()
 
@@ -97,7 +100,7 @@ def test_assignment_group_and_ko_fields(load_fixture: Load) -> None:
 def test_assignment_noattempt(load_fixture: Load) -> None:
     a = parse_assignment(load_fixture("deadlines/assign_en_noattempt_overdue.html"), now=NOW)
     assert a.last_modified is None  # "-"
-    assert a.files == []
+    assert (a.file_count, a.file_types) == (0, [])
     assert a.time_remaining_text is not None and "overdue" in a.time_remaining_text
     assert "인물" not in a.model_dump_json()
 
@@ -117,7 +120,7 @@ def test_grader_summary_has_only_counts(load_fixture: Load) -> None:
         "submitted": 0,
         "needs_grading": 0,
     }
-    assert a.files == []
+    assert (a.file_count, a.file_types) == (0, [])
     assert a.last_modified is None and a.attempt_text is None and a.group is None
     assert a.grade is None and a.grade_feedback is None
     assert a.time_remaining_text == "3 시간 46 분"
@@ -245,3 +248,29 @@ def test_merge_falls_back_to_title_when_cmid_differs(load_fixture: Load) -> None
     assert len(merged) == len(upcoming)
     report = [m for m in merged if norm_title(m.title) == "[제출함] 최종 레포트"]
     assert len(report) == 1 and report[0].cmid == 1214631
+
+
+@pytest.mark.parametrize("label", ["채점자", "Graded by", "채점자 :"])
+def test_feedback_drops_plain_text_grader(label: str) -> None:
+    # 채점자 이름이 링크·사진 없이 일반 텍스트로만 나와도 피드백에 섞지 않는다.
+    html = f"""<div id="region-main"><h2>과제</h2>
+    <div class="feedback">
+      <div class="lxp-info-items"><div>{label}</div><div>채점인물</div></div>
+      <div class="lxp-info-items"><div>피드백</div><div>잘했습니다</div></div>
+    </div></div>"""
+    a = parse_assignment(html, now=NOW)
+    assert a.grade_feedback == "잘했습니다"
+    assert "채점인물" not in a.model_dump_json()
+
+
+def test_submitted_file_types_dedup_lowercase() -> None:
+    html = """<div id="region-main"><h2>과제1</h2>
+    <div class="submissionstatustable"><div class="lxp-files-list">
+    <a class="text-truncate" href="#">보고서_가.PDF</a>
+    <a class="text-truncate" href="#">보고서_나.pdf</a>
+    <a class="text-truncate" href="#">코드.tar.gz</a>
+    <a class="text-truncate" href="#">README</a>
+    </div></div></div>"""
+    a = parse_assignment(html, now=NOW)
+    assert (a.file_count, a.file_types) == (4, ["pdf", "gz"])
+    assert "보고서" not in a.model_dump_json()

@@ -109,7 +109,10 @@ def register(mcp: MCPServer) -> None:
     @mcp.tool()
     @gachon_tool
     async def get_assignment(cmid: int) -> Assignment:
-        """과제 하나의 설명, 제출·채점 여부, 마감 일시, 남은 기한, 내 제출 파일명, 성적·피드백.
+        """과제 하나의 설명, 제출·채점 여부, 마감 일시, 남은 기한, 성적·피드백.
+
+        내 제출 파일은 개수(file_count)와 확장자(file_types)만 돌려준다. 파일명은 학번·이름을
+        담는 경우가 많아 돌려주지 않는다. intro_files는 교수가 올린 과제 안내 파일 이름이다.
 
         cmid는 list_deadlines, list_todo, 강좌 페이지에서 얻은 과제 번호다.
         timing은 early(일찍 제출), on_time, late(지각 제출), overdue(마감 지남·미제출),

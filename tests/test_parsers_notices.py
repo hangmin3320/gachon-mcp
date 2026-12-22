@@ -5,6 +5,7 @@ from datetime import date, datetime
 
 from gachon_mcp.config import TZ
 from gachon_mcp.parsers.notices import (
+    parse_article_context,
     parse_course_filter,
     parse_notice,
     parse_notice_list,
@@ -131,3 +132,9 @@ def test_notice_body_keeps_line_breaks() -> None:
     assert notice.posted == datetime(2026, 3, 2, 9, 0, tzinfo=TZ)
     assert notice.body == "첫 줄\n둘째 줄\n\n셋째 문단\n\n항목1\n\n항목2"
     assert notice.attachments == []
+
+
+def test_article_context_from_body_class(load_fixture: Load) -> None:
+    html = load_fixture("notices/article_attachment.html")
+    assert parse_article_context(html) == (124870, 1199510)
+    assert parse_article_context("<html><body class='path-mod'></body></html>") == (None, None)

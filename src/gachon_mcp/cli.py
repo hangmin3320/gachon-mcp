@@ -29,7 +29,7 @@ def _logout() -> int:
     from gachon_mcp.auth import store
 
     store.clear()
-    print("키체인에서 세션, iCal URL, 본인 이름(가리기용)을 지웠습니다.")
+    print("키체인에서 세션과 iCal URL을 지웠습니다.")
     return 0
 
 
@@ -60,7 +60,7 @@ def _build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command")
     sub.add_parser("serve", help="stdio MCP 서버 실행 (기본값)")
     sub.add_parser("login", help="브라우저에서 직접 로그인하고 세션을 키체인에 저장")
-    sub.add_parser("logout", help="키체인에서 세션, iCal URL, 본인 이름 삭제")
+    sub.add_parser("logout", help="키체인에서 세션과 iCal URL 삭제")
     sub.add_parser("status", help="세션과 iCal URL 저장 여부 표시 (값은 출력하지 않음)")
     cache = sub.add_parser("cache", help="강의자료 로컬 캐시 관리")
     cache_sub = cache.add_subparsers(dest="cache_command", required=True)

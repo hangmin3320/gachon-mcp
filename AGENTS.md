@@ -25,16 +25,17 @@
 - **무엇:** 가천대학교 사이버캠퍼스(https://cyber.gachon.ac.kr)용 비공식 MCP 서버.
 - **목표:** LLM이 사람을 거치지 않고 과목별 공지, 주차별 수업자료(텍스트 공지 포함), 과제·퀴즈 마감 등 학업 컨텍스트를 직접 조회하게 한다.
 - **로드맵:** 가천대 전용으로 시작해 오픈소스로 공개한다. 이후 UBION Coursemos를 쓰는 다른 대학으로, 그다음 범용 Moodle로 일반화한다.
-- **상태:** 초기 단계. 사전 조사(시장, 약관, 법적 위험)를 마쳤고, 다음 단계는 실제 계정으로 사이트 구조를 조사하는 것이다. 구현 언어와 스택은 아직 정하지 않았다.
+- **상태:** Python 구현 시작(병렬 워커). 사전 조사(시장, 약관, 법적 위험)와 사이트 구조 조사를 마쳤고, 스택은 ADR 0002로 정했다. 공용 계약(뼈대)을 먼저 만들고 기능별 워커가 병렬로 붙인다.
 - **저장소:** GitHub `hangmin3320/gachon-mcp` (private). 기본 브랜치는 `develop`이고, `main`과 `develop`은 보호 브랜치다.
-- **공개 범위:** 학교 측(교수학습개발센터) 문의와 MVP를 마칠 때까지 private로 유지한다. public으로 바꾸기 전에 히스토리 전체를 비밀정보 스캔한다.
+- **공개 범위:** 학교 측(원격교육운영지원센터, 교수학습개발센터)과 협의하고 MVP를 마칠 때까지 private로 유지한다. 학교 협의는 공개의 **필수 조건**이다. 학교가 외부 AI 서비스의 자동 수집을 금지하는 공지를 냈기 때문이다(`docs/research/2026-12-14-site-structure.md` §9). public으로 바꾸기 전에 히스토리 전체를 비밀정보 스캔한다.
 
 ## 2. 대상 시스템 요약
 
-- 사이버캠퍼스는 **Moodle + UBION Coursemos v2 테마**다. 유지보수는 (주)유비온이 위탁받아 한다.
+- 사이버캠퍼스는 **Moodle 2.9 + UBION Coursemos v2**다. UBION 자체 모듈과 UI(`ubsweeks`, `ubboard`, `ubfile`, `lxp-*`)가 섞여 있다. 유지보수는 (주)유비온이 위탁받아 한다.
 - 로그인: 일반 폼(`/login/index.php`)과 통합 SSO(`sso.gachon.ac.kr`)를 함께 지원한다.
-- Moodle 웹서비스(`/webservice/rest/server.php`)와 토큰 엔드포인트(`/login/token.php`)가 존재한다. 학생 계정으로 토큰이 발급되는지는 아직 확인하지 않았다.
-- 공지는 표준 forum이 아니라 UBION 자체 게시판 `mod/ubboard`에 있다.
+- 화면은 모두 서버가 그린 HTML이다. 최신 Moodle API 함수가 없고, 학생은 웹서비스 토큰을 직접 관리할 수 없다. **수집 경로는 세션 쿠키 + HTML 파싱**으로 하고, 마감 일정은 iCal 내보내기로 보완한다. 모바일 앱 토큰 경로는 쓰지 않는다.
+- 공지는 표준 forum이 아니라 UBION 자체 게시판 `mod/ubboard`에 있다. 전체 강좌 공지 모아보기는 `/mod/ubboard/my.php`다.
+- iCal 내보내기 URL의 `authtoken`은 세션 없이 동작하는 비밀정보다. 키체인에만 저장하고 로그나 문서에 남기지 않는다.
 - 자세한 근거는 `docs/research/`의 조사 문서를 본다.
 
 ## 3. 반드시 지킬 설계 원칙
@@ -42,11 +43,12 @@
 조사 결과에서 나온 원칙이다. 바꾸려면 먼저 사용자와 합의하고 ADR(`docs/decisions/`)로 남긴다.
 
 1. **로컬 전용:** 사용자 PC에서 stdio로 도는 MCP 서버만 만든다. 학생 인증정보를 맡아 대신 접속하는 호스팅형·원격 서버는 만들지 않는다. 같은 구조의 mcp4lms가 대학에 차단돼 종료된 선례가 있다.
-2. **읽기 전용:** 과제 제출, 글쓰기, 출석이나 영상 시청 기록 조작 같은 쓰기 동작은 구현하지 않는다.
+2. **읽기 전용:** 과제 제출, 글쓰기, 출석이나 영상 시청 기록 조작 같은 쓰기 동작은 구현하지 않는다. 사이트에는 GET만 보낸다. 예외는 학교 뷰어와 같은 강의자료 다운로드 허용 상태 조회 POST 한 건뿐이다(`docs/decisions/0003-viewer-state-post.md`).
 3. **비밀번호를 받지 않는다:** 사용자가 브라우저에서 직접 로그인하고, 세션이나 토큰은 OS 키체인에만 저장한다.
 4. **서버 부하 최소화:** 요청 간격과 동시 요청 수를 제한하고 로컬 캐시를 쓴다. 백그라운드 폴링은 기본값을 끈다.
-5. **데이터 최소화:** 다른 학생의 개인정보(참여자 목록, 작성자 정보)는 수집하지 않거나 가린다. 강의자료는 로컬에만 두고 재배포하는 기능을 만들지 않는다.
+5. **데이터 최소화:** 다른 학생의 개인정보(참여자 목록, 작성자 정보)는 수집하지 않거나 가린다. 본인 개인정보(학번, 이름, 휴대폰, IP)가 나오는 표도 버린다. 사용자가 조교인 강좌에서도 채점자 권한으로만 보이는 다른 학생의 제출물, 성적, 명단에는 접근하지 않는다. 강의자료는 로컬에만 두고 재배포하는 기능을 만들지 않는다.
 6. **학교가 요청하거나 차단하면 즉시 중단한다.** README에 비공식 고지와 함께 이를 명시한다.
+7. **강의자료 본문은 공식 다운로드 경로로만 받는다:** 학교 뷰어가 다운로드를 허용한 파일만, 사용자가 요청할 때 한 건씩 받아 로컬에서 텍스트로 바꿔 제공한다. 다운로드가 꺼진 파일은 뷰어 이미지 OCR이나 역분석으로 우회하지 않는다. 일괄 다운로드와 VOD는 다루지 않는다. (`docs/decisions/0001-lecture-material-content.md`)
 
 ## 4. 민감 데이터 취급 (가장 중요)
 
@@ -116,9 +118,11 @@
 docs/
   research/     # 날짜를 붙인 조사 기록 (YYYY-MM-DD-<주제>.md). 작성 후 수정하지 않는다
   decisions/    # ADR (NNNN-<제목>.md). 조사에서 나온 결정만 짧게. 계속 유지한다
+  reviews/      # 날짜를 붙인 독립 리뷰 기록 (YYYY-MM-DD-<주제>.md). 작성 후 수정하지 않는다
   architecture.md  # 현재 설계. 계속 갱신한다
 ```
 
+- 리뷰 문서도 그 시점의 스냅샷이다. 지적 사항의 처리 결과는 해당 PR과 CHANGELOG에 남긴다.
 - 조사 문서는 그 시점의 스냅샷이다. 사실이 바뀌면 기존 문서를 고치지 않고 새 날짜의 문서를 추가한다.
 - 설계 결정이 바뀌면 기존 ADR의 상태를 `Superseded`로 바꾸고 새 ADR을 쓴다.
 - 문서는 한국어로 쓴다. 코드, 식별자, 커밋 타입은 영어를 쓴다.
@@ -129,3 +133,46 @@ docs/
 2. `git status`와 `git branch -a`로 진행 중인 feature 브랜치가 있는지 확인한다. 이어서 할 작업이면 그 브랜치로 옮기고, 새 작업이면 §0 체크리스트를 따른다.
 3. 실제 사이트에 접근하는 작업은 사용자 본인 계정과 세션으로만 한다. 가짜 계정을 만들거나, 인증을 우회하거나, 다른 사람의 계정을 쓰는 시도는 하지 않는다.
 4. 결정이 필요한 일은 추측하지 말고 사용자에게 묻는다. 특히 공개 범위, 학교 문의, 설계 원칙 변경이 그렇다.
+
+## 8. 개발 환경
+
+스택은 `docs/decisions/0002-python-stack.md`를 본다. Python 3.11 이상, 의존성 관리는 uv, MCP는 **MCP Python SDK v2(`MCPServer`)**를 쓴다.
+
+```sh
+uv sync                      # 의존성 설치 (.venv)
+uv run pytest                # 테스트
+uv run ruff check            # 린트 (uv run ruff format으로 포맷)
+uv run pyright               # 타입 검사
+uv run gachon-mcp            # stdio MCP 서버 실행 (login, logout, status, cache clear 하위 명령)
+```
+
+CI(`.github/workflows/ci.yml`)는 `ruff check`, `ruff format --check`, `pyright`, `pytest`를 모두 통과해야 한다.
+
+### 코드 규칙
+
+- **사이트 요청은 `src/gachon_mcp/http.py`의 `CyberCampusClient`(iCal은 `fetch_ical`)로만 한다.** httpx를 직접 쓰지 않는다. 이 모듈이 GET 전용(예외: 뷰어 상태 조회 전용 메서드 `ubfile_download_allowed` 한 건, ADR 0003), 호스트·포트 검사, 경로 허용 목록(+차단 목록), 리다이렉트, 응답 크기·전체 시간 상한, 속도 제한, 세션 만료 감지를 맡는다. 새 도구가 다른 경로를 요청하면 `http.py`의 `_ALLOWED_PATHS`에 추가해야 한다(계약 파일이므로 먼저 묻는다). 임의 URL·본문으로 POST하는 메서드는 만들지 않는다.
+- **도구는 `tools/<m>.py`의 `register()` 안에서만 등록하고 `gachon_tool` 데코레이터를 쓴다.** `server.py`는 고치지 않는다. `@mcp.tool()`이 바깥, `@gachon_tool`이 안쪽이다.
+  ```python
+  from mcp.server.mcpserver import MCPServer
+
+  from gachon_mcp.tools._common import client, gachon_tool
+
+
+  def register(mcp: MCPServer) -> None:
+      @mcp.tool()
+      @gachon_tool
+      async def list_courses() -> list[Course]:
+          """수강 중인 강좌 목록."""
+          async with client() as c:
+              html = await c.get_html("/local/ubion/user/")
+          return parse_my_courses(html)
+  ```
+- 도구의 반환 모델(pydantic)은 모듈 최상위에 정의한다. `register()` 안에 두면 `from __future__ import annotations` 때문에 SDK가 반환 타입을 찾지 못한다.
+- MCP SDK는 `ToolError` 메시지 앞에 `Error executing tool <이름>: `을 붙인다. 테스트에서 오류 문장은 `==`가 아니라 `endswith`나 `in`으로 비교한다.
+- 사용자에게 보일 오류는 `errors.py`의 `GachonError` 하위 클래스로 낸다. `gachon_tool`이 `user_message`를 MCP 오류로 바꾸고, 반환값은 `privacy.scrub_obj`를 거친다.
+- **파서는 HTML 문자열을 받는 순수 함수로 짜고 셀렉터는 `parsers/`에만 둔다.** 공용 도우미는 `parsers/_base.py`에 있다. selectolax는 `selectolax.lexbor`만 쓴다(`selectolax.parser`는 1.0에서 import 오류).
+- 다른 학생 정보, 본인 학번·이름·휴대폰·IP가 나오는 표는 파서 단계에서 버린다(§3-5).
+- 픽스처는 익명화된 것만 `tests/fixtures/`에 커밋한다. 테스트에서 `load_fixture("<경로>")` fixture로 읽는다. 원본은 `.private/`에 둔다(§4).
+- 테스트의 네트워크는 모두 respx로 모킹한다. 키체인은 conftest의 메모리 backend가 자동으로 대신한다. 가짜 쿠키·토큰 값도 pre-commit 훅 패턴(16자 이상 영숫자 쿠키, 32자 hex 토큰, 학교 이메일)에 걸리지 않게 짓는다.
+- **워커는 실사이트(cyber.gachon.ac.kr)에 접속하지 않는다.** 실사이트 확인은 사용자 본인 세션으로 오케스트레이터가 따로 한다.
+- **계약 파일은 오케스트레이터 승인 없이 바꾸지 않는다:** `pyproject.toml`(`uv.lock` 포함), `src/gachon_mcp/http.py`, `server.py`, `tools/_common.py`, `parsers/_base.py`, `config.py`, `errors.py`. 바꿔야 하면 먼저 묻는다.

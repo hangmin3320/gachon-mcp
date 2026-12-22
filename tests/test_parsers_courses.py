@@ -285,3 +285,23 @@ def test_winter_session_rolls_over_without_year() -> None:
         (date(2026, 12, 29), date(2027, 1, 4)),
         (date(2027, 1, 5), date(2027, 1, 11)),
     ]
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("ko_weeks", {1199510: "notice", 1199511: "qna"}),
+        ("en_weeks_folder", {1190154: "notice", 1190155: "qna"}),
+        # mod_icon/ubboard와 테마 기본 아이콘(ubboard/.../icon)은 일반 게시판이다.
+        ("ko_labels", {1189765: "notice", 1189766: "qna", 1200378: "general", 1214630: "general"}),
+        ("ko_mixed", {1212242: "notice", 1212243: "qna", 1262542: "general"}),
+    ],
+)
+def test_board_kind_from_icon(load_fixture: Load, name: str, expected: dict[int, str]) -> None:
+    outline = _outline(load_fixture, name)
+    boards = {
+        a.cmid: a.board_kind for s in outline.sections for a in s.activities if a.type == "ubboard"
+    }
+    assert boards == expected
+    others = [a for s in outline.sections for a in s.activities if a.type != "ubboard"]
+    assert others and all(a.board_kind is None for a in others)

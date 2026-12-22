@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 from datetime import date, datetime
+from typing import Literal
 
 from pydantic import BaseModel
 from selectolax.lexbor import LexborNode
@@ -42,6 +43,9 @@ class Course(BaseModel):
     url: str
 
 
+BoardKind = Literal["notice", "qna", "general"]
+
+
 class Activity(BaseModel):
     """주차 안의 활동(자료, 과제, 게시판, 텍스트 공지 등) 하나."""
 
@@ -62,6 +66,9 @@ class Activity(BaseModel):
     """label 활동(텍스트 공지)의 본문."""
     truncated: bool = False
     """text나 description을 길이 제한으로 잘랐으면 True."""
+    board_kind: BoardKind | None = None
+    """ubboard 활동의 게시판 종류. notice(과목공지), qna(질의응답), general(일반 게시판).
+    다른 활동은 None이다."""
 
 
 class Section(BaseModel):
@@ -285,6 +292,27 @@ def _guess_year(month: int, today: date) -> int:
     return today.year - 1 if month > today.month + 1 else today.year
 
 
+_BOARD_ICON_RE = re.compile(r"/mod_icon/(ubboard(?:_[a-z]+)?)(?:[/?#]|$)")
+
+
+def _board_kind(li: LexborNode) -> BoardKind:
+    """ubboard 활동 아이콘 이름으로 게시판 종류를 정한다.
+
+    `.../course_format/mod_icon/ubboard_notice`는 과목공지, `..._qna`는 질의응답이다.
+    `mod_icon/ubboard`나 테마 기본 아이콘(`theme/image.php/.../ubboard/.../icon`) 등
+    나머지는 모두 일반 게시판(학생이 글을 쓸 수 있는 게시판)으로 본다.
+    """
+    icon = li.css_first(".activityinstance img.activityicon") or li.css_first("img.activityicon")
+    src = (icon.attributes.get("src") or "") if icon is not None else ""
+    m = _BOARD_ICON_RE.search(src)
+    name = m.group(1) if m else ""
+    if name == "ubboard_notice":
+        return "notice"
+    if name == "ubboard_qna":
+        return "qna"
+    return "general"
+
+
 def _activity(li: LexborNode) -> Activity | None:
     cmid = None
     m = re.fullmatch(r"module-(\d+)", li.id or "")
@@ -363,6 +391,7 @@ def _activity(li: LexborNode) -> Activity | None:
         end=end,
         late_until=late_until,
         text=body,
+        board_kind=_board_kind(li) if mod_type == "ubboard" else None,
     )
 
 

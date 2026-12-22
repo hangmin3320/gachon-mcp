@@ -40,6 +40,8 @@ dev = [
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+# 문서 속 예시 코드(리뷰의 재현 스니펫 등)는 검사하지 않는다
+extend-exclude = ["docs"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]

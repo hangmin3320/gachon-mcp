@@ -75,16 +75,6 @@ def memory_keyring() -> Iterator[MemoryKeyring]:
         keyring.set_keyring(previous)
 
 
-@pytest.fixture(autouse=True)
-def reset_own_name() -> Iterator[None]:
-    """privacy의 본인 이름 메모리 상태가 테스트 사이에 새지 않게 한다."""
-    from gachon_mcp import privacy
-
-    privacy._reset_for_tests()  # pyright: ignore[reportPrivateUsage]
-    yield
-    privacy._reset_for_tests()  # pyright: ignore[reportPrivateUsage]
-
-
 @pytest.fixture
 def load_fixture() -> Callable[[str], str]:
     """`tests/fixtures/` 아래 익명화된 픽스처 파일을 UTF-8 문자열로 읽는다."""

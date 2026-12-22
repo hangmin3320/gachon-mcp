@@ -84,7 +84,10 @@ class Assignment(BaseModel):
     last_modified: datetime | None = None
     attempt_text: str | None = None
     group: str | None = None
-    files: list[str] = []
+    file_count: int = 0
+    """내 제출 파일 수. 파일명은 학번·이름을 담는 경우가 많아 돌려주지 않는다."""
+    file_types: list[str] = []
+    """내 제출 파일의 소문자 확장자(중복 제거, 처음 나온 순서). 예: ["pdf", "zip"]."""
     grade: str | None = None
     grade_feedback: str | None = None
     grader_summary: GraderSummary | None = None
@@ -368,6 +371,20 @@ def _parse_grader(region: LexborNode) -> tuple[GraderSummary, datetime | None, s
     return summary, due, remaining
 
 
+_EXT_RE = re.compile(r"\.([A-Za-z0-9]{1,10})$")
+_GRADED_BY_LABELS = ("채점자", "graded by")
+
+
+def _file_types(names: list[str]) -> list[str]:
+    """파일명 목록 → 소문자 확장자 목록(중복 제거, 순서 유지). 확장자가 없으면 넣지 않는다."""
+    types: list[str] = []
+    for name in names:
+        m = _EXT_RE.search(name.strip())
+        if m and (ext := m.group(1).lower()) not in types:
+            types.append(ext)
+    return types
+
+
 def _parse_feedback(region: LexborNode) -> tuple[str | None, str | None]:
     box = region.css_first(".feedback")
     if box is None:
@@ -378,7 +395,9 @@ def _parse_feedback(region: LexborNode) -> tuple[str | None, str | None]:
         m = _GRADE_RE.search(text(grade_box))
         grade = f"{m.group(1)} / {m.group(2)}" if m else (text(grade_box) or None)
     comments: list[str] = []
-    for _label, value in _pairs(box):
+    for label, value in _pairs(box):
+        if label.strip().rstrip(":：").strip().lower() in _GRADED_BY_LABELS:
+            continue  # 채점자 이름(링크·사진이 없어도 라벨로 거른다)
         if value.css_first("img.userpicture") is not None or any(
             "/user/" in (a.attributes.get("href") or "") for a in value.css("a[href]")
         ):
@@ -461,7 +480,7 @@ def parse_assignment(html: str, now: datetime | None = None) -> Assignment:
             timing = "open"
 
     files = (
-        [text(a) for a in status.css(".lxp-files-list a.text-truncate")]
+        [name for a in status.css(".lxp-files-list a.text-truncate") if (name := text(a))]
         if status is not None
         else []
     )
@@ -479,7 +498,8 @@ def parse_assignment(html: str, now: datetime | None = None) -> Assignment:
         last_modified=parse_dt(field_text("modified") or ""),
         attempt_text=field_text("attempt"),
         group=field_text("group"),
-        files=[f for f in files if f],
+        file_count=len(files),
+        file_types=_file_types(files),
         grade=grade,
         grade_feedback=feedback,
     )

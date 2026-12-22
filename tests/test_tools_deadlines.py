@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from datetime import datetime
 from typing import Any
@@ -223,7 +224,11 @@ async def test_get_assignment(respx_mock: respx.MockRouter, load_fixture: Load) 
     assert data is not None
     assert data["submitted"] is True and data["graded"] is True
     assert data["timing"] == "early"
-    assert data["files"] == ["PHW1_Report.docx", "phw1.py"]
+    assert "files" not in data
+    assert (data["file_count"], data["file_types"]) == (2, ["docx", "py"])
+    assert data["intro_files"]  # 교수가 올린 안내 파일 이름은 그대로 둔다
+    serialized = json.dumps(data, ensure_ascii=False) + _text(result)
+    assert "PHW1_Report.docx" not in serialized and "phw1.py" not in serialized
 
 
 async def test_get_assignment_grader_has_no_student_info(
@@ -235,7 +240,7 @@ async def test_get_assignment_grader_has_no_student_info(
     data = result.structured_content
     assert data is not None
     assert data["role"] == "grader"
-    assert data["submitted"] is None and data["files"] == []
+    assert data["submitted"] is None and data["file_count"] == 0 and data["file_types"] == []
     assert data["grader_summary"] == {"participants": 79, "submitted": 0, "needs_grading": 0}
 
 

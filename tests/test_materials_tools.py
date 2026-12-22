@@ -147,7 +147,7 @@ async def test_get_material_text_cache_hit_and_clear(respx_mock: respx.MockRoute
     assert route.call_count == 1
     assert first.structured_content["total_pages"] == 3
     assert second.structured_content["returned_pages"] == [1]
-    assert materials.clear_cache() == 2
+    assert materials.clear_cache() == 1  # 원본 .bin은 저장하지 않고 .json만 남는다
     await _call("get_material_text", {"url": FOLDER_FILE})
     assert route.call_count == 2
 

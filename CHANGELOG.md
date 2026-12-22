@@ -6,7 +6,9 @@
 
 ## [Unreleased]
 
-0.1.0에 들어갈 첫 공개 후보 기능입니다.
+## [0.1.0] - 2026-12-22
+
+첫 릴리스입니다. 저장소는 학교와 협의할 때까지 private으로 유지합니다.
 
 ### Added
 
@@ -52,3 +54,6 @@
 - 강의자료 캐시에 원본 파일을 저장하지 않고, 만료 캐시를 하루 한 번 자동 삭제하며, `logout`이 캐시도 지움 (리뷰 L4, #26)
 - DOCX·PPTX의 압축 해제 크기(200MB)와 항목 수(10,000)를 파싱 전에 검사해 압축 폭탄 거부 (리뷰 L7, #26)
 - 보안·개인정보 독립 리뷰 기록 `docs/reviews/2026-12-22-security-privacy.md` (#23)
+
+[Unreleased]: https://github.com/hangmin3320/gachon-mcp/compare/v0.1.0...develop
+[0.1.0]: https://github.com/hangmin3320/gachon-mcp/releases/tag/v0.1.0

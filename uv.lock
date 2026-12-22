@@ -274,17 +274,17 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "httpx", specifier = ">=0.29.0" },
-    { name = "icalendar", specifier = ">=7.3.3" },
-    { name = "keyring", specifier = ">=25.7.0" },
+    { name = "httpx", specifier = ">=0.29.0,<1" },
+    { name = "icalendar", specifier = ">=7.3.3,<8" },
+    { name = "keyring", specifier = ">=25.7.0,<26" },
     { name = "mcp", specifier = ">=2.3,<3" },
-    { name = "platformdirs", specifier = ">=4.14.10" },
-    { name = "playwright", specifier = ">=1.66.0" },
-    { name = "pydantic", specifier = ">=2" },
-    { name = "pypdfium2", specifier = ">=5.15.2" },
-    { name = "python-docx", specifier = ">=1.2.0" },
-    { name = "python-pptx", specifier = ">=1.0.2" },
-    { name = "selectolax", specifier = ">=1.0.2" },
+    { name = "platformdirs", specifier = ">=4.14.10,<5" },
+    { name = "playwright", specifier = ">=1.66.0,<2" },
+    { name = "pydantic", specifier = ">=2,<3" },
+    { name = "pypdfium2", specifier = ">=5.15.2,<6" },
+    { name = "python-docx", specifier = ">=1.2.0,<2" },
+    { name = "python-pptx", specifier = ">=1.0.2,<2" },
+    { name = "selectolax", specifier = ">=1.0.2,<2" },
 ]
 
 [package.metadata.requires-dev]

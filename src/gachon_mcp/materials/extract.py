@@ -5,6 +5,7 @@
 - DOCX: python-docx, 문단과 표. 페이지 정보가 없으므로 약 `CHUNK_CHARS`자 단위로 나눈다.
 - TXT, MD: 그대로 쓰고 DOCX처럼 나눈다.
 - 그 밖(HWP, 이미지, zip 등): `UnsupportedFormat`을 돌려준다.
+- DOCX·PPTX는 파싱하기 전에 압축을 풀었을 때의 총량과 항목 수를 검사한다(압축 폭탄 방어).
 """
 
 from __future__ import annotations
@@ -21,6 +22,8 @@ from gachon_mcp.errors import GachonError
 
 Format = Literal["pdf", "pptx", "docx", "txt", "md"]
 CHUNK_CHARS = 3000
+MAX_UNZIPPED_BYTES = 200 * 1024 * 1024
+MAX_ZIP_ENTRIES = 10_000
 
 _EXT_FORMATS: dict[str, Format] = {
     ".pdf": "pdf",
@@ -37,6 +40,10 @@ _MIME_FORMATS: dict[str, Format] = {
     "text/plain": "txt",
     "text/markdown": "md",
 }
+
+
+class ArchiveTooLargeError(GachonError):
+    default_message = "압축을 풀면 너무 크거나 항목이 너무 많은 파일이라 읽지 않습니다."
 
 
 class ExtractedDoc(BaseModel):
@@ -102,6 +109,19 @@ def chunk_text(paragraphs: Iterable[str], size: int = CHUNK_CHARS) -> list[str]:
 
 def _clean(s: str) -> str:
     return s.replace("\r\n", "\n").replace("\r", "\n").strip()
+
+
+def _check_zip(data: bytes) -> None:
+    """선언된 압축 해제 크기 합계와 항목 수가 상한을 넘으면 거부한다.
+
+    올바른 ZIP이 아니면 `zipfile.BadZipFile`이 그대로 올라가 추출 실패로 처리된다.
+    """
+    with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        infos = zf.infolist()
+    if len(infos) > MAX_ZIP_ENTRIES:
+        raise ArchiveTooLargeError()
+    if sum(i.file_size for i in infos) > MAX_UNZIPPED_BYTES:
+        raise ArchiveTooLargeError()
 
 
 def _pdf_pages(data: bytes) -> list[str]:
@@ -200,11 +220,15 @@ def extract_text(
         if fmt == "pdf":
             pages = _pdf_pages(data)
         elif fmt == "pptx":
+            _check_zip(data)
             pages = _pptx_pages(data)
         elif fmt == "docx":
+            _check_zip(data)
             pages = chunk_text(_docx_paragraphs(data))
         else:
             pages = chunk_text(_clean(_decode_text(data)).split("\n"))
+    except GachonError:
+        raise
     except Exception:  # 손상·암호화된 파일. 라이브러리 예외 세부는 넘기지 않는다.
         raise GachonError(
             "파일을 텍스트로 바꾸지 못했습니다. 손상되었거나 암호가 걸린 파일일 수 있습니다."

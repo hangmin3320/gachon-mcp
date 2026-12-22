@@ -5,17 +5,17 @@ description = "가천대학교 사이버캠퍼스용 비공식 로컬 MCP 서버
 license = "MIT"
 requires-python = ">=3.11"
 dependencies = [
-    "httpx>=0.29.0",
-    "icalendar>=7.3.3",
-    "keyring>=25.7.0",
+    "httpx>=0.29.0,<1",
+    "icalendar>=7.3.3,<8",
+    "keyring>=25.7.0,<26",
     "mcp>=2.3,<3",
-    "platformdirs>=4.14.10",
-    "playwright>=1.66.0",
-    "pydantic>=2",
-    "pypdfium2>=5.15.2",
-    "python-docx>=1.2.0",
-    "python-pptx>=1.0.2",
-    "selectolax>=1.0.2",
+    "platformdirs>=4.14.10,<5",
+    "playwright>=1.66.0,<2",
+    "pydantic>=2,<3",
+    "pypdfium2>=5.15.2,<6",
+    "python-docx>=1.2.0,<2",
+    "python-pptx>=1.0.2,<2",
+    "selectolax>=1.0.2,<2",
 ]
 
 [project.scripts]

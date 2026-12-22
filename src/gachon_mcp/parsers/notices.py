@@ -5,6 +5,8 @@
 - `/mod/ubboard/article.php?id={cmid}&bwid={articleId}` 게시글 본문과 첨부
 
 공지 작성자(교수·조교)는 공개 정보로 보고 이름만 담는다. 작성자 옆 괄호 속 번호(교번 등)는 버린다.
+이 전제는 과목공지 게시판에서만 맞다. 게시판 종류는 게시글 페이지에 없으므로, `get_notice` 도구가
+강좌 목차의 활동 아이콘(`parsers/courses.py`의 `board_kind`)으로 공지 게시판인지 먼저 확인한다.
 """
 
 from __future__ import annotations
@@ -301,6 +303,20 @@ def parse_notice(html: str) -> Notice:
         body=body,
         attachments=_attachments(view),
     )
+
+
+def parse_article_context(html: str) -> tuple[int | None, int | None]:
+    """게시글 페이지 `<body>` 클래스의 `course-NNN`, `cmid-NNN` → (강좌 id, 게시판 cmid)."""
+    tree = parse(html)
+    course_id: int | None = None
+    cmid: int | None = None
+    if tree.body is not None:
+        for cls in (tree.body.attributes.get("class") or "").split():
+            if cls.startswith("course-") and cls[7:].isdigit() and course_id is None:
+                course_id = int(cls[7:])
+            elif cls.startswith("cmid-") and cls[5:].isdigit() and cmid is None:
+                cmid = int(cls[5:])
+    return course_id, cmid
 
 
 # ── 검색 폼 ────────────────────────────────────────────────

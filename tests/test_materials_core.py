@@ -1,10 +1,8 @@
-"""fetch, extract, cache 단위 테스트. 더미 파일만 쓴다(실제 강의자료 금지)."""
+"""fetch, extract 단위 테스트. 더미 파일만 쓴다(실제 강의자료 금지)."""
 
 from __future__ import annotations
 
 import io
-import os
-import time
 from pathlib import Path
 
 import pytest
@@ -13,11 +11,10 @@ from docx import Document
 from pptx import Presentation
 from pptx.util import Inches
 
-from gachon_mcp import config, materials
+from gachon_mcp import config
 from gachon_mcp.auth import store
 from gachon_mcp.errors import BlockedPathError, DownloadNotAllowedError, GachonError
 from gachon_mcp.http import CyberCampusClient
-from gachon_mcp.materials import cache
 from gachon_mcp.materials.extract import (
     ExtractedDoc,
     UnsupportedFormat,
@@ -239,41 +236,3 @@ async def test_download_url_blocks_other_urls(respx_mock: respx.MockRouter, url:
         with pytest.raises(BlockedPathError):
             await download_url(c, url)
     assert not respx_mock.calls
-
-
-# ── cache ─────────────────────────────────────────────────
-
-
-def test_cache_roundtrip_and_clear(tmp_path: Path) -> None:
-    key = cache.ubfile_key(5)
-    assert cache.load(key) is None
-    item = cache.CachedMaterial(name="a.pdf", format="pdf", supported=True, pages=["p1"])
-    cache.save(key, b"%PDF-raw", item)
-    assert cache.load(key) == item
-    files = sorted(p.name for p in (tmp_path / "materials").iterdir())
-    assert files == [f"{key}.bin", f"{key}.json"]
-    assert all("a.pdf" not in name for name in files)
-    assert materials.clear_cache() == 2
-    assert cache.load(key) is None
-    assert materials.clear_cache() == 0
-
-
-def test_cache_expires(tmp_path: Path) -> None:
-    key = cache.url_key(FOLDER_URL)
-    cache.save(key, b"x", cache.CachedMaterial(name="a", format="pdf", supported=True, pages=[]))
-    old = time.time() - cache.TTL_S - 10
-    for p in (tmp_path / "materials").iterdir():
-        os.utime(p, (old, old))
-    assert cache.load(key) is None
-    assert list((tmp_path / "materials").iterdir()) == []
-
-
-def test_url_key_ignores_query_order() -> None:
-    a = cache.url_key("https://cyber.gachon.ac.kr/pluginfile.php/1/x?b=2&a=1")
-    b = cache.url_key("https://cyber.gachon.ac.kr/pluginfile.php/1/x?a=1&b=2")
-    assert a == b
-    assert a != cache.ubfile_key(1)
-
-
-def test_clear_cache_without_dir() -> None:
-    assert materials.clear_cache() == 0

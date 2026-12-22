@@ -20,7 +20,7 @@ from urllib.parse import parse_qs, unquote, urljoin, urlsplit
 import httpx
 from selectolax.lexbor import LexborHTMLParser
 
-from gachon_mcp import config
+from gachon_mcp import config, privacy
 from gachon_mcp.auth import store
 from gachon_mcp.errors import (
     BlockedPathError,
@@ -28,6 +28,9 @@ from gachon_mcp.errors import (
     NotLoggedInError,
     SessionExpiredError,
 )
+from gachon_mcp.parsers.identity import parse_own_name
+
+_log = logging.getLogger(__name__)
 
 SESSION_COOKIE_NAME = "MoodleSession"
 
@@ -222,6 +225,29 @@ def _header_text(response: httpx.Response, name: str) -> str | None:
     return raw[0]
 
 
+# ── 본인 이름 ─────────────────────────────────────────────
+
+
+def _remember_own_name(html: str) -> None:
+    """메모리에 본인 이름이 없으면 헤더에서 읽어 메모리와 키체인에 둔다.
+
+    도구 출력의 본인 이름을 가리기 위해서다(privacy.scrub). 실패해도 요청은 계속한다.
+    이름 값은 로그에 남기지 않는다.
+    """
+    try:
+        if privacy.get_own_name() is not None:
+            return
+        name = parse_own_name(html)
+        if name is None:
+            return
+        privacy.set_own_name(name)
+        stored = privacy.get_own_name()
+        if stored is not None and store.load_own_name() != stored:
+            store.save_own_name(stored)
+    except Exception:  # noqa: BLE001 - 가리기 준비가 요청을 깨뜨리면 안 된다
+        _log.warning("본인 이름을 읽거나 저장하지 못했습니다.")
+
+
 # ── 클라이언트 ─────────────────────────────────────────────
 
 
@@ -345,6 +371,7 @@ class CyberCampusClient:
         html = response.text
         if _looks_like_login_page(html):
             raise SessionExpiredError()
+        _remember_own_name(html)
         return html
 
     async def get_download(

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import io
+import json
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 import respx
 from mcp import Client
@@ -20,6 +22,8 @@ from gachon_mcp.tools.materials import parse_pages, render_pages
 Load = Callable[[str], str]
 SAMPLES = Path(__file__).parent / "fixtures" / "materials" / "samples"
 DOWNLOAD = "/local/ubdoc/download.php"
+WORKER = "/local/ubdoc/worker.php"
+FAKE_FILE_URL = "fake-viewer-file-url"
 FOLDER_FILE = (
     "https://cyber.gachon.ac.kr/pluginfile.php/1591811/mod_folder/content/0/"
     "Machine-Learning-module-2-3-SVM_0910.pdf?forcedownload=1"
@@ -53,6 +57,26 @@ def _attachment(content: bytes, filename: str, content_type: str) -> dict[str, A
     }
 
 
+def _state(file_download: str | None = "1", state_code: str = "100") -> httpx.Response:
+    """뷰어 상태 조회(worker.php checkState) 응답. 값은 모두 가짜다."""
+    data: dict[str, object] = {
+        "file_url": FAKE_FILE_URL,
+        "file_id": "x",
+        "owner_id": "x",
+        "state_code": state_code,
+        "state_message": "Complete",
+    }
+    if file_download is not None:
+        data["file_download"] = file_download
+    return httpx.Response(
+        200, content=json.dumps(data).encode(), headers={"content-type": "text/html"}
+    )
+
+
+def _allow(respx_mock: respx.MockRouter) -> None:
+    respx_mock.post(WORKER).mock(return_value=_state())
+
+
 async def _call(name: str, args: dict[str, Any]) -> Any:
     async with Client(_server()) as c:
         return await c.call_tool(name, args)
@@ -77,6 +101,7 @@ async def test_list_folder(respx_mock: respx.MockRouter, load_fixture: Load) -> 
 
 
 async def test_get_material_text_ubfile_pdf(respx_mock: respx.MockRouter) -> None:
+    _allow(respx_mock)
     respx_mock.get(DOWNLOAD).respond(200, **_attachment(_pdf(), "lecture.pdf", "application/pdf"))
     result = await _call("get_material_text", {"cmid": 1208171})
     assert not result.is_error
@@ -94,6 +119,7 @@ async def test_get_material_text_ubfile_pdf(respx_mock: respx.MockRouter) -> Non
 async def test_get_material_text_html_not_allowed(
     respx_mock: respx.MockRouter, load_fixture: Load
 ) -> None:
+    _allow(respx_mock)
     respx_mock.get(DOWNLOAD).respond(200, html="<html><body><p>권한 없음</p></body></html>")
     respx_mock.get("/mod/ubfile/view.php").respond(
         200, html=load_fixture("materials/ubfile_view.html")
@@ -109,6 +135,7 @@ async def test_get_material_text_html_not_allowed(
 
 
 async def test_get_material_text_page_range(respx_mock: respx.MockRouter) -> None:
+    _allow(respx_mock)
     respx_mock.get(DOWNLOAD).respond(200, **_attachment(_pdf(), "a.pdf", "application/pdf"))
     result = await _call("get_material_text", {"cmid": 1, "pages": "2-3"})
     data = result.structured_content
@@ -128,6 +155,7 @@ async def test_get_material_text_truncates(respx_mock: respx.MockRouter) -> None
     buf = io.BytesIO()
     prs.save(buf)
     ct = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+    _allow(respx_mock)
     respx_mock.get(DOWNLOAD).respond(200, **_attachment(buf.getvalue(), "s.pptx", ct))
     result = await _call("get_material_text", {"cmid": 2, "max_chars": 1000})
     data = result.structured_content
@@ -153,6 +181,7 @@ async def test_get_material_text_cache_hit_and_clear(respx_mock: respx.MockRoute
 
 
 async def test_get_material_text_unsupported_format(respx_mock: respx.MockRouter) -> None:
+    _allow(respx_mock)
     respx_mock.get(DOWNLOAD).respond(
         200, **_attachment(b"HWP Document File", "report.hwp", "application/x-hwp")
     )
@@ -201,3 +230,42 @@ def test_render_pages_exact_boundary() -> None:
     assert text == block
     assert returned == [1]
     assert next_page == 2
+
+
+@pytest.mark.parametrize("file_download", ["0", None])
+async def test_get_material_text_viewer_denied(
+    respx_mock: respx.MockRouter, load_fixture: Load, file_download: str | None
+) -> None:
+    """뷰어가 다운로드를 허용하지 않으면 download.php를 부르지 않는다(리뷰 M1)."""
+    respx_mock.post(WORKER).mock(return_value=_state(file_download))
+    download = respx_mock.get(DOWNLOAD)
+    download.respond(200, **_attachment(_pdf(), "lecture.pdf", "application/pdf"))
+    respx_mock.get("/mod/ubfile/view.php").respond(
+        200, html=load_fixture("materials/ubfile_view.html")
+    )
+    result = await _call("get_material_text", {"cmid": 1208171})
+    assert not result.is_error
+    data = result.structured_content
+    assert data["allowed"] is False
+    assert data["text"] == ""
+    assert not download.called
+    assert FAKE_FILE_URL not in json.dumps(data, ensure_ascii=False)
+    assert all(FAKE_FILE_URL not in getattr(part, "text", "") for part in result.content)
+
+
+async def test_get_material_text_viewer_state_not_leaked(respx_mock: respx.MockRouter) -> None:
+    _allow(respx_mock)
+    respx_mock.get(DOWNLOAD).respond(200, **_attachment(_pdf(), "lecture.pdf", "application/pdf"))
+    result = await _call("get_material_text", {"cmid": 1208171})
+    assert not result.is_error
+    assert result.structured_content["allowed"] is True
+    assert FAKE_FILE_URL not in json.dumps(result.structured_content, ensure_ascii=False)
+    assert all(FAKE_FILE_URL not in getattr(part, "text", "") for part in result.content)
+
+
+async def test_get_material_text_viewer_session_expired(respx_mock: respx.MockRouter) -> None:
+    respx_mock.post(WORKER).respond(303, headers={"Location": "/login/index.php"})
+    download = respx_mock.get(DOWNLOAD)
+    result = await _call("get_material_text", {"cmid": 1})
+    assert result.is_error
+    assert not download.called

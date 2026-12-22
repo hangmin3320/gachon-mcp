@@ -4,7 +4,9 @@
 - folder 파일: `/pluginfile.php/{ctx}/mod_folder/content/…?forcedownload=1`
 - 게시판 첨부: `/pluginfile.php/{ctx}/mod_ubboard/attachment/…?forcedownload=1`
 
-다운로드가 허용되지 않으면(첨부가 아니거나 HTML이 오면) `DownloadNotAllowedError`를 낸다.
+ubfile은 받기 전에 학교 뷰어와 같은 상태 조회(`CyberCampusClient.ubfile_download_allowed`,
+ADR 0003)로 다운로드 허용 여부를 먼저 확인한다. 허용되지 않았거나, 첨부가 아니거나, HTML이 오면
+`DownloadNotAllowedError`를 낸다.
 뷰어(doc.coursemos.co.kr) 이미지, OCR, 역분석으로 우회하지 않는다.
 """
 
@@ -33,7 +35,15 @@ def check_material_url(url: str) -> str:
     """허용된 pluginfile URL이면 `forcedownload=1`을 붙인 절대 URL을, 아니면 BlockedPathError."""
     absolute = urljoin(config.BASE_URL + "/", url.strip())
     parts = urlsplit(absolute)
-    if parts.scheme != "https" or (parts.hostname or "").lower() != config.HOST:
+    try:
+        port = parts.port
+    except ValueError:
+        port = -1
+    if (
+        parts.scheme != "https"
+        or (parts.hostname or "").lower() != config.HOST
+        or port not in (None, 443)
+    ):
         raise BlockedPathError("사이버캠퍼스가 아닌 주소에는 접근하지 않습니다.")
     raw_path = unquote(parts.path)
     norm = posixpath.normpath(raw_path)
@@ -50,7 +60,12 @@ def _ensure_attachment(download: Download) -> Download:
 
 
 async def download_ubfile(client: CyberCampusClient, cmid: int) -> Download:
-    """강의자료(ubfile) 원본을 학교 뷰어의 다운로드 경로로 받는다."""
+    """강의자료(ubfile) 원본을 학교 뷰어의 다운로드 경로로 받는다.
+
+    학교 뷰어가 다운로드를 허용한 자료만 받는다. 허용 신호가 없으면 `download.php`를 부르지 않는다.
+    """
+    if not await client.ubfile_download_allowed(cmid):
+        raise DownloadNotAllowedError()
     try:
         download = await client.get_download(
             UBFILE_DOWNLOAD_PATH, {"id": cmid, "tp": "m", "pg": "ubfile"}
@@ -63,4 +78,6 @@ async def download_ubfile(client: CyberCampusClient, cmid: int) -> Download:
 
 async def download_url(client: CyberCampusClient, url: str) -> Download:
     """폴더 파일이나 게시판 첨부를 pluginfile 링크로 받는다."""
-    return _ensure_attachment(await client.get_download(check_material_url(url)))
+    # 리다이렉트 대상에도 같은 pluginfile 허용 규칙을 적용한다(리뷰 L2).
+    download = await client.get_download(check_material_url(url), check=check_material_url)
+    return _ensure_attachment(download)

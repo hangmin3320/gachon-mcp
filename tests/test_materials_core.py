@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import io
+import json
 from pathlib import Path
 
+import httpx
 import pytest
 import respx
 from docx import Document
@@ -13,7 +15,12 @@ from pptx.util import Inches
 
 from gachon_mcp import config
 from gachon_mcp.auth import store
-from gachon_mcp.errors import BlockedPathError, DownloadNotAllowedError, GachonError
+from gachon_mcp.errors import (
+    BlockedPathError,
+    DownloadNotAllowedError,
+    GachonError,
+    SessionExpiredError,
+)
 from gachon_mcp.http import CyberCampusClient
 from gachon_mcp.materials.extract import (
     ExtractedDoc,
@@ -161,7 +168,27 @@ def _pdf_response(route: respx.Route, filename: str = "lecture.pdf") -> None:
     )
 
 
+WORKER = "/local/ubdoc/worker.php"
+
+
+def _state(state_code: str = "100", file_download: str | None = "1") -> httpx.Response:
+    """뷰어 상태 조회(worker.php checkState) 응답. 값은 모두 가짜다."""
+    data: dict[str, object] = {
+        "file_url": "fake-viewer-file-url",
+        "file_id": "x",
+        "owner_id": "x",
+        "state_code": state_code,
+        "state_message": "Complete",
+    }
+    if file_download is not None:
+        data["file_download"] = file_download
+    return httpx.Response(
+        200, content=json.dumps(data).encode(), headers={"content-type": "text/html"}
+    )
+
+
 async def test_download_ubfile_attachment(respx_mock: respx.MockRouter) -> None:
+    respx_mock.post(WORKER).mock(return_value=_state())
     route = respx_mock.get("/local/ubdoc/download.php")
     _pdf_response(route)
     async with CyberCampusClient() as c:
@@ -173,6 +200,7 @@ async def test_download_ubfile_attachment(respx_mock: respx.MockRouter) -> None:
 
 
 async def test_download_ubfile_html_not_allowed(respx_mock: respx.MockRouter) -> None:
+    respx_mock.post(WORKER).mock(return_value=_state())
     respx_mock.get("/local/ubdoc/download.php").respond(
         200, html="<html><body><p>다운로드가 허용되지 않습니다.</p></body></html>"
     )
@@ -182,6 +210,7 @@ async def test_download_ubfile_html_not_allowed(respx_mock: respx.MockRouter) ->
 
 
 async def test_download_ubfile_inline_not_allowed(respx_mock: respx.MockRouter) -> None:
+    respx_mock.post(WORKER).mock(return_value=_state())
     respx_mock.get("/local/ubdoc/download.php").respond(
         200, content=dummy_pdf(), headers={"content-type": PDF_CT}
     )
@@ -191,12 +220,74 @@ async def test_download_ubfile_inline_not_allowed(respx_mock: respx.MockRouter) 
 
 
 async def test_download_ubfile_offsite_redirect_not_allowed(respx_mock: respx.MockRouter) -> None:
+    respx_mock.post(WORKER).mock(return_value=_state())
     respx_mock.get("/local/ubdoc/download.php").respond(
         302, headers={"location": "https://doc.coursemos.co.kr/viewer?x=1"}
     )
     async with CyberCampusClient() as c:
         with pytest.raises(DownloadNotAllowedError):
             await download_ubfile(c, 1)
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        _state(file_download="0"),
+        _state(file_download=None),
+        _state(state_code="201"),
+        _state(state_code="300"),
+        httpx.Response(200, text="<html>not json</html>"),
+    ],
+)
+async def test_download_ubfile_denied_by_viewer_state(
+    respx_mock: respx.MockRouter, state: httpx.Response
+) -> None:
+    """뷰어가 다운로드를 허용하지 않으면 download.php를 부르지 않는다(리뷰 M1)."""
+    worker = respx_mock.post(WORKER).mock(return_value=state)
+    download = respx_mock.get("/local/ubdoc/download.php")
+    _pdf_response(download)
+    async with CyberCampusClient() as c:
+        with pytest.raises(DownloadNotAllowedError):
+            await download_ubfile(c, 1)
+    assert worker.called
+    assert not download.called
+
+
+async def test_download_ubfile_checks_state_before_download(respx_mock: respx.MockRouter) -> None:
+    respx_mock.post(WORKER).mock(return_value=_state())
+    _pdf_response(respx_mock.get("/local/ubdoc/download.php"))
+    async with CyberCampusClient() as c:
+        await download_ubfile(c, 7)
+    methods = [call.request.method for call in respx_mock.calls]
+    paths = [call.request.url.path for call in respx_mock.calls]
+    assert methods == ["POST", "GET"]
+    assert paths == [WORKER, "/local/ubdoc/download.php"]
+    body = respx_mock.calls[0].request.content
+    assert body == b"job=checkState&id=7&tp=m&pg=ubfile&item=&fid="
+
+
+async def test_download_ubfile_state_session_expired(respx_mock: respx.MockRouter) -> None:
+    respx_mock.post(WORKER).respond(303, headers={"Location": "/login/index.php"})
+    download = respx_mock.get("/local/ubdoc/download.php")
+    async with CyberCampusClient() as c:
+        with pytest.raises(SessionExpiredError):
+            await download_ubfile(c, 1)
+    assert not download.called
+
+
+async def test_download_url_redirect_outside_material_blocked(
+    respx_mock: respx.MockRouter,
+) -> None:
+    """리다이렉트 대상에도 pluginfile 허용 규칙을 적용한다(리뷰 L2)."""
+    respx_mock.get(url__startswith="https://cyber.gachon.ac.kr/pluginfile.php/1591811/").respond(
+        302,
+        headers={"Location": "/pluginfile.php/9/assignsubmission_file/submission_files/3/a.pdf"},
+    )
+    other = respx_mock.get(url__startswith="https://cyber.gachon.ac.kr/pluginfile.php/9/")
+    async with CyberCampusClient() as c:
+        with pytest.raises(BlockedPathError):
+            await download_url(c, FOLDER_URL)
+    assert not other.called
 
 
 async def test_download_url_board_attachment(respx_mock: respx.MockRouter) -> None:
@@ -229,6 +320,8 @@ def test_check_material_url_adds_forcedownload() -> None:
         "https://cyber.gachon.ac.kr/pluginfile.php/9/mod_folder/intro/a.png",
         "https://doc.coursemos.co.kr/pluginfile.php/9/mod_folder/content/0/a.pdf",
         "http://cyber.gachon.ac.kr/pluginfile.php/9/mod_folder/content/0/a.pdf",
+        "https://cyber.gachon.ac.kr:8443/pluginfile.php/9/mod_folder/content/0/a.pdf",
+        "https://cyber.gachon.ac.kr:abc/pluginfile.php/9/mod_folder/content/0/a.pdf",
     ],
 )
 async def test_download_url_blocks_other_urls(respx_mock: respx.MockRouter, url: str) -> None:
